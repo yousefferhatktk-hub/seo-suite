@@ -4,9 +4,13 @@
 pub mod audit;
 pub mod backlinks;
 pub mod dfs;
+pub mod gsc;
+pub mod indexnow;
+pub mod internal;
 pub mod keywords;
 pub mod monitor;
 pub mod onpage;
+pub mod pagespeed;
 pub mod prospects;
 pub mod suggest;
 

@@ -120,7 +120,7 @@ fn tokens(text: &str) -> Vec<String> {
 }
 
 /// Visible text: skips script, style, noscript, svg, template.
-fn visible_text(el: ElementRef, out: &mut String) {
+pub(crate) fn visible_text(el: ElementRef, out: &mut String) {
     for child in el.children() {
         match child.value() {
             Node::Text(t) => {

@@ -55,6 +55,16 @@ pub struct Settings {
 
     // ---- audit ----
     pub audit_max_pages: usize,
+
+    // ---- indexing / Google ----
+    /// IndexNow key (8-128 chars, a-z A-Z 0-9 -). Generated on first use.
+    pub indexnow_key: String,
+    /// Scheduled runs also send new/changed sitemap URLs via IndexNow.
+    pub schedule_indexnow: bool,
+    /// Google Cloud service account JSON (Search Console access).
+    pub gsc_service_account: String,
+    /// Google API key for PageSpeed Insights (optional, free).
+    pub pagespeed_api_key: String,
 }
 
 impl Default for Settings {
@@ -90,6 +100,10 @@ impl Default for Settings {
             smtp_from: String::new(),
             smtp_to: String::new(),
             audit_max_pages: 300,
+            indexnow_key: String::new(),
+            schedule_indexnow: false,
+            gsc_service_account: String::new(),
+            pagespeed_api_key: String::new(),
         }
     }
 }

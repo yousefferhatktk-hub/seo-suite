@@ -32,6 +32,9 @@ pub struct Project {
     #[serde(default)]
     pub yandex_region: Option<u32>,
     pub engines: Vec<String>,
+    /// Search Console property, e.g. "sc-domain:example.com" or "https://www.example.com/".
+    #[serde(default)]
+    pub gsc_site: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -145,6 +148,13 @@ impl Db {
                 note TEXT NOT NULL DEFAULT '',
                 found_at TEXT NOT NULL DEFAULT (datetime('now')),
                 UNIQUE(project_id, domain)
+            );
+            CREATE TABLE IF NOT EXISTS indexnow_log (
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                url TEXT NOT NULL,
+                lastmod TEXT NOT NULL DEFAULT '',
+                submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY(project_id, url)
             );
             CREATE TABLE IF NOT EXISTS audits (
                 id INTEGER PRIMARY KEY,
@@ -497,6 +507,32 @@ impl Db {
         Ok(())
     }
 
+    /// Of (url, lastmod) pairs, those never submitted or whose lastmod changed.
+    pub fn indexnow_pending(&self, project_id: i64, urls: &[(String, String)]) -> Result<Vec<(String, String)>> {
+        let mut out = vec![];
+        for (u, m) in urls {
+            let prev: Option<String> = self
+                .conn
+                .query_row("SELECT lastmod FROM indexnow_log WHERE project_id=?1 AND url=?2", params![project_id, u], |r| r.get(0))
+                .optional()?;
+            if prev.as_deref() != Some(m.as_str()) {
+                out.push((u.clone(), m.clone()));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn indexnow_mark(&self, project_id: i64, urls: &[(String, String)]) -> Result<()> {
+        for (u, m) in urls {
+            self.conn.execute(
+                "INSERT INTO indexnow_log(project_id, url, lastmod) VALUES (?1,?2,?3)
+                 ON CONFLICT(project_id, url) DO UPDATE SET lastmod=excluded.lastmod, submitted_at=datetime('now')",
+                params![project_id, u, m],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Results of the latest successful scan of `keyword` in the project,
     /// preferring Google, then Bing, then Yandex. Returns (engine, results).
     pub fn latest_serp(&self, project_id: i64, keyword: &str) -> Result<Option<(String, Vec<ResultRow>)>> {
@@ -538,6 +574,7 @@ mod tests {
                 google_location: String::new(),
                 yandex_region: None,
                 engines: vec!["google".into()],
+                gsc_site: String::new(),
             })
             .unwrap();
         assert_eq!(p.domain, "asdsad.com");

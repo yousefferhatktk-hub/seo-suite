@@ -25,6 +25,8 @@ Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalış
 | Backlinklerim | Aldığın linkleri girersin; sayfa hâlâ link veriyor mu, dofollow mu kontrol eder | Ücretsiz |
 | Sayfa SEO | Bir sayfayı bir kelime için ilk 10 rakip sayfayla karşılaştırır: title/description/H1/H2/URL'de kelime, içerik uzunluğu, kelime sayısı, yoğunluk, alt metin, iç/dış link, schema, canonical, hız; rakiplerin kullanıp senin kullanmadığın terimler; 100 üzerinden puan | Ücretsiz (önce kelimeyi tara) |
 | Link fırsatları | Konuna göre misafir yazı kabul eden siteleri, kaynak/link sayfalarını, rehberleri, forumları bulur; iletişim sayfası ve e-postayı çıkarır, sana/rakibe link veriyor mu gösterir; durum takibi ve CSV | Ücretsiz (tarayıcı) veya API |
+| Google & İndeks | IndexNow ile yeni/değişen sayfaları Bing, Yandex vb.'ye anında bildirme (sitemap'ten otomatik, zamanlanabilir); Google Search Console: gerçek tıklama/gösterim/ortalama sıra, 8–20. sıradaki kolay kazanılır kelimeler, düşük tıklama oranı, sitemap gönderme, indeks kontrolü | Ücretsiz (Search Console için servis hesabı) |
+| Hız · İç link | Google PageSpeed ile hız ve Core Web Vitals (ücretsiz API anahtarı önerilir); kelimeden bahsedip hedef sayfaya link vermeyen iç sayfaları bulma; Yerel işletme / SSS / Makale / Ürün / Breadcrumb schema üretici | Ücretsiz |
 | Site denetimi | Kırık sayfalar, başlık/açıklama, H1, yavaş sayfa, noindex, kopya içerik, alt metni, robots/sitemap; sağlık puanı, Excel/PDF | Ücretsiz |
 
 **Zamanlama ve bildirim:** Ayarlar'dan her gün belirli saatte otomatik tarama (program açıkken veya sistem tepsisindeyken). Sıra değişimleri ve kaybolan backlinkler Windows bildirimi, Telegram ve e-posta ile gelir.
@@ -58,3 +60,15 @@ cd src-tauri && cargo test
 ```
 
 Her `main` push'unda GitHub Actions Windows setup dosyasını üretir; `v*` etiketlerinde Releases sayfasına yükler.
+
+## Google Search Console bağlantısı
+
+1. console.cloud.google.com'da bir proje aç, "Google Search Console API"yi etkinleştir.
+2. IAM > Servis hesapları > yeni servis hesabı > Anahtarlar > JSON anahtarı indir.
+3. JSON içeriğini programda Ayarlar > Google kutusuna yapıştır.
+4. Search Console > Ayarlar > Kullanıcılar ve izinler > servis hesabının e-postasını "Tam" yetkiyle ekle.
+5. Proje ayarlarında mülk adı boşsa `sc-domain:alanadi.com` kullanılır; URL önekli mülk için `https://www.alanadi.com/` yaz.
+
+## IndexNow
+
+Google & İndeks sekmesinde "Anahtar dosyasını kaydet" ile `<anahtar>.txt` dosyasını indir ve sitenin kök klasörüne yükle (`https://alanadi.com/<anahtar>.txt` açılmalı). Sonra sitemap'teki yeni/değişen sayfalar tek tıkla (veya zamanlanmış çalışmada otomatik) gönderilir.

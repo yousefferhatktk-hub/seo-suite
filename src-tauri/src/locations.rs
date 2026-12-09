@@ -93,3 +93,13 @@ mod tests {
         assert_eq!(google_uule("Istanbul,Istanbul,Turkey"), "w+CAIQICIYSXN0YW5idWwsSXN0YW5idWwsVHVya2V5");
     }
 }
+
+/// ISO 3166-1 alpha-3 code (used by Search Console) for the supported countries.
+pub fn alpha3(code: &str) -> Option<&'static str> {
+    Some(match code.to_uppercase().as_str() {
+        "AE" => "ARE", "AZ" => "AZE", "BY" => "BLR", "DE" => "DEU", "ES" => "ESP", "FR" => "FRA", "GB" => "GBR",
+        "IT" => "ITA", "KZ" => "KAZ", "NL" => "NLD", "RU" => "RUS", "SA" => "SAU", "TR" => "TUR", "US" => "USA",
+        "UZ" => "UZB",
+        _ => return None,
+    })
+}

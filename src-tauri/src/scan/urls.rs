@@ -67,6 +67,7 @@ mod tests {
             google_location: "Istanbul,Istanbul,Turkey".into(),
             yandex_region: Some(11508),
             engines: vec![],
+            gsc_site: String::new(),
         }
     }
 

@@ -302,6 +302,7 @@ function openProjectDialog(p) {
   $("#pName").value = p.name;
   $("#pDomain").value = p.domain;
   $("#pComp").value = p.competitors.join("\n");
+  $("#pGscSite").value = p.gsc_site || "";
   fillCountrySelects(p);
   document.querySelectorAll("#projectDlg .engines input").forEach((cb) => (cb.checked = p.engines.includes(cb.value)));
   $("#delProjBtn").hidden = isNew;
@@ -334,6 +335,7 @@ async function saveProjectFromDialog() {
     google_location: gl,
     yandex_region: lr,
     engines: [...document.querySelectorAll("#projectDlg .engines input:checked")].map((c) => c.value),
+    gsc_site: $("#pGscSite").value.trim(),
   };
   if (!project.engines.length) project.engines = ["google"];
   const saved = await call("save_project", { project });
@@ -396,6 +398,9 @@ function openSettings() {
   $("#sMinChange").value = s.notify_min_change;
   $("#sAuditMax").value = s.audit_max_pages;
   $("#sSchedLinks").checked = s.schedule_link_check;
+  $("#sSchedIndexNow").checked = s.schedule_indexnow;
+  $("#sGscSa").value = s.gsc_service_account || "";
+  $("#sPsiKey").value = s.pagespeed_api_key || "";
   $("#sTray").checked = s.minimize_to_tray;
   $("#sNotifyWin").checked = s.notify_windows;
   $("#sTgToken").value = s.telegram_bot_token;
@@ -430,6 +435,9 @@ function settingsFromDialog() {
     notify_min_change: Math.max(1, +$("#sMinChange").value || 3),
     audit_max_pages: Math.max(10, +$("#sAuditMax").value || 300),
     schedule_link_check: $("#sSchedLinks").checked,
+    schedule_indexnow: $("#sSchedIndexNow").checked,
+    gsc_service_account: $("#sGscSa").value.trim(),
+    pagespeed_api_key: $("#sPsiKey").value.trim(),
     minimize_to_tray: $("#sTray").checked,
     notify_windows: $("#sNotifyWin").checked,
     telegram_bot_token: $("#sTgToken").value.trim(),

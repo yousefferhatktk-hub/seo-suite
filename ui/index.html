@@ -51,6 +51,8 @@
         <button data-tab="onpage" data-i18n="tabOnpage"></button>
         <button data-tab="prospects" data-i18n="tabProspects"></button>
         <button data-tab="audit" data-i18n="tabAudit"></button>
+        <button data-tab="index" data-i18n="tabIndex"></button>
+        <button data-tab="boost" data-i18n="tabBoost"></button>
       </nav>
 
       <div id="tab-rank" class="tabpane">
@@ -210,6 +212,97 @@
         </div>
         <div id="auditResult"></div>
       </div>
+
+      <!-- Google & indexing -->
+      <div id="tab-index" class="tabpane" hidden>
+        <div class="card">
+          <h3>IndexNow <small class="muted">Bing · Yandex · Seznam · Naver</small></h3>
+          <div class="muted" data-i18n="inIntro"></div>
+          <div id="inKeyInfo" class="small"></div>
+          <div class="row wrap">
+            <button id="inSaveKey" class="btn small" data-i18n="inSaveKey"></button>
+            <button id="inRecheck" class="btn small" data-i18n="inRecheck"></button>
+          </div>
+          <textarea id="inUrls" rows="3" data-i18n-ph="inUrlsPh"></textarea>
+          <div class="row wrap">
+            <button id="inSendManual" class="btn" data-i18n="inSendManual"></button>
+            <button id="inSendChanged" class="btn primary" data-i18n="inSendChanged"></button>
+            <button id="inSendAll" class="btn" data-i18n="inSendAll"></button>
+          </div>
+          <div id="inResult" class="small"></div>
+        </div>
+        <div class="card">
+          <h3>Google Search Console</h3>
+          <div class="muted" data-i18n="gscIntro"></div>
+          <div id="gscAccount" class="small muted"></div>
+          <div class="row wrap">
+            <select id="gscDays"><option value="28">28</option><option value="90" selected>90</option><option value="180">180</option><option value="480">480</option></select>
+            <span class="muted" data-i18n="days"></span>
+            <label class="chk"><input type="checkbox" id="gscCountry" checked /> <span data-i18n="gscCountryOnly"></span></label>
+            <select id="gscView">
+              <option value="striking" data-i18n="gv_striking"></option>
+              <option value="ctr" data-i18n="gv_ctr"></option>
+              <option value="queries" data-i18n="gv_queries"></option>
+              <option value="pages" data-i18n="gv_pages"></option>
+            </select>
+            <button id="gscRun" class="btn primary" data-i18n="gscRun"></button>
+            <button id="gscAddKw" class="btn small" data-i18n="gscAddKw"></button>
+          </div>
+          <div id="gscStatus" class="muted small"></div>
+          <div id="gscResult"></div>
+        </div>
+        <div class="card">
+          <h3 data-i18n="gscTools"></h3>
+          <div class="row wrap">
+            <input id="gscSitemap" class="grow" placeholder="https://www.asdsad.com/sitemap.xml" />
+            <button id="gscSitemapBtn" class="btn" data-i18n="gscSubmitSitemap"></button>
+          </div>
+          <textarea id="gscInspectUrls" rows="3" data-i18n-ph="gscInspectPh"></textarea>
+          <div class="row"><button id="gscInspectBtn" class="btn" data-i18n="gscInspect"></button><span id="gscInspectStatus" class="muted small"></span></div>
+          <div id="gscInspectResult"></div>
+        </div>
+      </div>
+
+      <!-- Speed, internal links, schema -->
+      <div id="tab-boost" class="tabpane" hidden>
+        <div class="card">
+          <h3 data-i18n="psTitle"></h3>
+          <div class="row wrap">
+            <input id="psUrl" class="grow" placeholder="https://www.asdsad.com/" />
+            <select id="psStrategy"><option value="mobile" data-i18n="mobile"></option><option value="desktop" data-i18n="desktop"></option></select>
+            <button id="psRun" class="btn primary" data-i18n="measure"></button>
+          </div>
+          <div id="psStatus" class="muted small"></div>
+          <div id="psResult"></div>
+        </div>
+        <div class="card">
+          <h3 data-i18n="ilTitle"></h3>
+          <div class="muted" data-i18n="ilIntro"></div>
+          <div class="row wrap">
+            <input id="ilKeyword" class="grow" data-i18n-ph="opKeywordPh" />
+            <input id="ilTarget" class="grow" data-i18n-ph="ilTargetPh" />
+            <button id="ilRun" class="btn primary" data-i18n="ilRun"></button>
+          </div>
+          <div id="ilStatus" class="muted small"></div>
+          <div id="ilResult"></div>
+        </div>
+        <div class="card">
+          <h3 data-i18n="scTitle"></h3>
+          <div class="muted" data-i18n="scIntro"></div>
+          <div class="row wrap">
+            <select id="scType">
+              <option value="LocalBusiness" data-i18n="sc_LocalBusiness"></option>
+              <option value="FAQPage" data-i18n="sc_FAQPage"></option>
+              <option value="Article" data-i18n="sc_Article"></option>
+              <option value="Product" data-i18n="sc_Product"></option>
+              <option value="BreadcrumbList" data-i18n="sc_BreadcrumbList"></option>
+            </select>
+          </div>
+          <div id="scForm" class="grid2"></div>
+          <div class="row"><button id="scCopy" class="btn small" data-i18n="copy"></button></div>
+          <pre id="scOut" class="code"></pre>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -222,6 +315,7 @@
       <label><span data-i18n="projectName"></span><input id="pName" required /></label>
       <label><span data-i18n="siteDomain"></span><input id="pDomain" placeholder="www.asdsad.com" required /></label>
       <label><span data-i18n="competitors"></span><textarea id="pComp" rows="3" data-i18n-ph="onePerLine"></textarea></label>
+      <label><span data-i18n="gscSite"></span><input id="pGscSite" placeholder="sc-domain:asdsad.com" /></label>
       <div class="grid2">
         <label><span data-i18n="country"></span><select id="pCountry"></select></label>
         <label><span data-i18n="language"></span><select id="pLang"></select></label>
@@ -304,6 +398,12 @@
         </div>
       </fieldset>
       <fieldset>
+        <legend>Google (Search Console, PageSpeed)</legend>
+        <label><span data-i18n="gscSa"></span><textarea id="sGscSa" rows="3" spellcheck="false" data-i18n-ph="gscSaPh"></textarea></label>
+        <div class="muted small" data-i18n="gscSaHelp"></div>
+        <label><span data-i18n="psiKey"></span><input id="sPsiKey" type="password" autocomplete="off" /></label>
+      </fieldset>
+      <fieldset>
         <legend data-i18n="browserMode"></legend>
         <label><span data-i18n="proxies"></span><textarea id="sProxies" rows="4" placeholder="http://1.2.3.4:8080&#10;socks5://5.6.7.8:1080"></textarea></label>
         <div class="grid3">
@@ -324,6 +424,7 @@
           <label><span data-i18n="auditMaxPages"></span><input id="sAuditMax" type="number" min="10" /></label>
         </div>
         <label class="chk"><input type="checkbox" id="sSchedLinks" /> <span data-i18n="scheduleLinks"></span></label>
+        <label class="chk"><input type="checkbox" id="sSchedIndexNow" /> <span data-i18n="scheduleIndexNow"></span></label>
         <label class="chk"><input type="checkbox" id="sTray" /> <span data-i18n="minimizeTray"></span></label>
         <div><button type="button" id="runNowBtn" class="btn small" data-i18n="runNow"></button></div>
       </fieldset>
@@ -360,5 +461,6 @@
   <script src="tools.js"></script>
   <script src="audit.js"></script>
   <script src="optimize.js"></script>
+  <script src="boost.js"></script>
 </body>
 </html>

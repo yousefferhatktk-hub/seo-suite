@@ -42,6 +42,9 @@ fn get_settings(state: State<AppState>) -> Settings {
 #[tauri::command]
 fn save_settings(state: State<AppState>, settings: Settings) -> CmdResult<()> {
     let mut s = settings;
+    if s.indexnow_key.trim().is_empty() {
+        s.indexnow_key = state.settings.lock().indexnow_key.clone();
+    }
     s.proxies = s.proxies.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
     s.save(&state.settings_path).map_err(err)?;
     *state.settings.lock() = s;
@@ -417,6 +420,196 @@ fn delete_prospect(state: State<AppState>, id: i64) -> CmdResult<()> {
     state.db.lock().delete_prospect(id).map_err(err)
 }
 
+// ---------- indexing & Google ----------
+
+/// Returns the IndexNow key (creating one on first use).
+fn ensure_indexnow_key(state: &AppState) -> CmdResult<String> {
+    let mut s = state.settings.lock();
+    if !tools::indexnow::valid_key(&s.indexnow_key) {
+        s.indexnow_key = tools::indexnow::new_key();
+        s.save(&state.settings_path).map_err(err)?;
+    }
+    Ok(s.indexnow_key.clone())
+}
+
+#[derive(Serialize)]
+struct IndexNowInfo {
+    key: String,
+    file_name: String,
+    file_url: String,
+    key_ok: bool,
+}
+
+#[tauri::command]
+async fn indexnow_info(state: State<'_, AppState>, project_id: i64) -> CmdResult<IndexNowInfo> {
+    let key = ensure_indexnow_key(&state)?;
+    let domain = state.db.lock().project(project_id).map_err(err)?.domain;
+    let key_ok = tools::indexnow::key_file_ok(&domain, &key).await;
+    Ok(IndexNowInfo {
+        file_name: format!("{key}.txt"),
+        file_url: format!("{}{key}.txt", tools::indexnow::site_root(&domain)),
+        key,
+        key_ok,
+    })
+}
+
+#[tauri::command]
+fn indexnow_save_keyfile(state: State<AppState>, path: String) -> CmdResult<()> {
+    let key = ensure_indexnow_key(&state)?;
+    std::fs::write(path, key).map_err(err)
+}
+
+#[derive(Serialize)]
+pub struct IndexNowRun {
+    result: Option<tools::indexnow::SubmitResult>,
+    total: usize,
+    pending: usize,
+}
+
+/// mode: "manual" (the given urls), "changed" (new/changed sitemap URLs), "all" (whole sitemap).
+pub async fn indexnow_run(app: &AppHandle, project_id: i64, mode: &str, urls: Vec<String>) -> CmdResult<IndexNowRun> {
+    let state = app.state::<AppState>();
+    let key = ensure_indexnow_key(&state)?;
+    let domain = state.db.lock().project(project_id).map_err(err)?.domain;
+    if !tools::indexnow::key_file_ok(&domain, &key).await {
+        return Err(format!("Anahtar dosyası sitede bulunamadı: {}{key}.txt", tools::indexnow::site_root(&domain)));
+    }
+    let pairs: Vec<(String, String)> = if mode == "manual" {
+        urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).map(|u| (u, String::new())).collect()
+    } else {
+        tools::indexnow::sitemap_urls(&domain, 50_000).await?
+    };
+    let total = pairs.len();
+    let todo = if mode == "changed" { state.db.lock().indexnow_pending(project_id, &pairs).map_err(err)? } else { pairs };
+    let pending = todo.len();
+    if todo.is_empty() {
+        return Ok(IndexNowRun { result: None, total, pending });
+    }
+    let list: Vec<String> = todo.iter().map(|(u, _)| u.clone()).collect();
+    let r = tools::indexnow::submit(&domain, &key, &list).await?;
+    if r.status < 300 {
+        state.db.lock().indexnow_mark(project_id, &todo).map_err(err)?;
+    }
+    Ok(IndexNowRun { result: Some(r), total, pending })
+}
+
+#[tauri::command]
+async fn indexnow_submit(app: AppHandle, project_id: i64, mode: String, urls: Vec<String>) -> CmdResult<IndexNowRun> {
+    indexnow_run(&app, project_id, &mode, urls).await
+}
+
+fn gsc_ctx(state: &AppState, project_id: i64) -> CmdResult<(String, String, db::Project)> {
+    let sa = state.settings.lock().gsc_service_account.clone();
+    if sa.trim().is_empty() {
+        return Err("Ayarlar'a Google servis hesabı JSON'unu girin".into());
+    }
+    let p = state.db.lock().project(project_id).map_err(err)?;
+    let site = if p.gsc_site.trim().is_empty() { format!("sc-domain:{}", p.domain) } else { p.gsc_site.trim().to_string() };
+    Ok((sa, site, p))
+}
+
+#[derive(Serialize)]
+struct GscAccount {
+    email: Option<String>,
+    sites: Vec<String>,
+}
+
+#[tauri::command]
+async fn gsc_sites(state: State<'_, AppState>) -> CmdResult<GscAccount> {
+    let sa = state.settings.lock().gsc_service_account.clone();
+    let email = tools::gsc::client_email(&sa);
+    let sites = tools::gsc::sites(&sa).await?;
+    Ok(GscAccount { email, sites })
+}
+
+#[tauri::command]
+async fn gsc_performance(state: State<'_, AppState>, project_id: i64, days: i64, country_only: bool) -> CmdResult<Vec<tools::gsc::Row>> {
+    let (sa, site, p) = gsc_ctx(&state, project_id)?;
+    // Search Console uses ISO 3166-1 alpha-3 country codes.
+    let country = if country_only { locations::alpha3(&p.country).unwrap_or("").to_string() } else { String::new() };
+    tools::gsc::performance(&sa, &site, days, &country).await
+}
+
+#[tauri::command]
+async fn gsc_submit_sitemap(state: State<'_, AppState>, project_id: i64, feed: String) -> CmdResult<()> {
+    let (sa, site, _) = gsc_ctx(&state, project_id)?;
+    tools::gsc::submit_sitemap(&sa, &site, feed.trim()).await
+}
+
+#[tauri::command]
+async fn gsc_inspect(state: State<'_, AppState>, project_id: i64, urls: Vec<String>) -> CmdResult<Vec<tools::gsc::Inspection>> {
+    let (sa, site, _) = gsc_ctx(&state, project_id)?;
+    let urls: Vec<String> = urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
+    tools::gsc::inspect(&sa, &site, &urls).await
+}
+
+#[tauri::command]
+async fn pagespeed(state: State<'_, AppState>, url: String, strategy: String) -> CmdResult<tools::pagespeed::SpeedReport> {
+    let (key, lang) = {
+        let s = state.settings.lock();
+        (s.pagespeed_api_key.clone(), s.ui_language.clone())
+    };
+    let u = url.trim();
+    let u = if u.contains("://") { u.to_string() } else { format!("https://{u}") };
+    tools::pagespeed::run(&u, &strategy, &key, &lang).await
+}
+
+#[tauri::command]
+async fn internal_links(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: i64,
+    keyword: String,
+    target: String,
+) -> CmdResult<Vec<tools::internal::Suggestion>> {
+    let (domain, audit) = {
+        let db = state.db.lock();
+        (db.project(project_id).map_err(err)?.domain, db.last_audit(project_id).map_err(err)?)
+    };
+    let target = target.trim();
+    let target = if target.contains("://") { target.to_string() } else { format!("https://{}", target.trim_start_matches('/')) };
+    let mut pages: Vec<String> = audit
+        .map(|(_, r)| r.pages.into_iter().filter(|p| p.status == 200 && !p.noindex).map(|p| p.url).collect())
+        .unwrap_or_default();
+    if pages.is_empty() {
+        pages = tools::indexnow::sitemap_urls(&domain, 500)
+            .await
+            .map_err(|_| "Önce Site denetimi çalıştırın (sayfa listesi gerekiyor)".to_string())?
+            .into_iter()
+            .map(|(u, _)| u)
+            .collect();
+    }
+    pages.truncate(500);
+    let total = pages.len();
+    let mut set = tokio::task::JoinSet::new();
+    let mut out = vec![];
+    let mut done = 0;
+    for u in pages {
+        if set.len() >= 8 {
+            if let Some(Ok(Some(x))) = set.join_next().await {
+                out.push(x);
+            }
+            done += 1;
+            let _ = tauri::Emitter::emit(&app, "internal-progress", format!("{done}/{total}"));
+        }
+        let (k, t) = (keyword.clone(), target.clone());
+        set.spawn(async move {
+            let r = tools::http().get(&u).send().await.ok()?;
+            let final_url = r.url().to_string();
+            let body = r.text().await.ok()?;
+            tools::internal::check(&final_url, &body, &k, &t)
+        });
+    }
+    while let Some(r) = set.join_next().await {
+        if let Ok(Some(x)) = r {
+            out.push(x);
+        }
+    }
+    let _ = tauri::Emitter::emit(&app, "internal-progress", String::new());
+    out.sort_by(|a, b| b.mentions.cmp(&a.mentions));
+    Ok(out)
+}
+
 // ---------- exports ----------
 
 #[tauri::command]
@@ -585,6 +778,15 @@ pub fn run() {
             update_prospect,
             delete_prospect,
             write_text_file,
+            indexnow_info,
+            indexnow_save_keyfile,
+            indexnow_submit,
+            gsc_sites,
+            gsc_performance,
+            gsc_submit_sitemap,
+            gsc_inspect,
+            pagespeed,
+            internal_links,
             export_rankings,
             export_audit,
             test_notification,

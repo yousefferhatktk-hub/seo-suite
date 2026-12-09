@@ -60,6 +60,13 @@ pub async fn run_all(app: &AppHandle) {
         }
     }
     let settings = state.settings.lock().clone();
+    if settings.schedule_indexnow {
+        for p in &projects {
+            if let Err(e) = crate::indexnow_run(app, p.id, "changed", vec![]).await {
+                log::warn!("indexnow {}: {e}", p.name);
+            }
+        }
+    }
     if settings.schedule_link_check {
         for p in &projects {
             let lost = crate::check_project_links(app, p.id).await.unwrap_or_default();
