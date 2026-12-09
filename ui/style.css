@@ -125,3 +125,13 @@ svg.spark polyline { fill: none; stroke: var(--primary); stroke-width: 1.5; }
 .tile small { color: var(--muted); }
 #blResult .table-wrap { margin-top: 4px; }
 #linksTable a, #blResult a { color: var(--primary); }
+.tile.score.ok b { color: var(--ok); }
+.tile.score.mid b { color: var(--warn); }
+.tile.score.bad b { color: var(--danger); }
+details.issue { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+details.issue summary { padding: 10px 14px; cursor: pointer; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+details.issue .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+details.issue.error .dot { background: var(--danger); }
+details.issue.warning .dot { background: var(--warn); }
+details.issue table { border-top: 1px solid var(--border); }
+details.issue a { color: var(--primary); word-break: break-all; }

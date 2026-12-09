@@ -386,10 +386,25 @@ function openSettings() {
   $("#sShowBrowser").checked = s.show_browser;
   $("#sStopFound").checked = s.stop_when_found;
   $("#sSubdomains").checked = s.include_subdomains;
+  $("#sSchedOn").checked = s.schedule_enabled;
+  $("#sSchedTime").value = s.schedule_time;
+  $("#sMinChange").value = s.notify_min_change;
+  $("#sAuditMax").value = s.audit_max_pages;
+  $("#sSchedLinks").checked = s.schedule_link_check;
+  $("#sTray").checked = s.minimize_to_tray;
+  $("#sNotifyWin").checked = s.notify_windows;
+  $("#sTgToken").value = s.telegram_bot_token;
+  $("#sTgChat").value = s.telegram_chat_id;
+  $("#sSmtpHost").value = s.smtp_host;
+  $("#sSmtpPort").value = s.smtp_port;
+  $("#sSmtpTo").value = s.smtp_to;
+  $("#sSmtpUser").value = s.smtp_user;
+  $("#sSmtpPass").value = s.smtp_password;
+  $("#sSmtpFrom").value = s.smtp_from;
   $("#settingsDlg").showModal();
 }
-async function saveSettingsFromDialog() {
-  const s = {
+function settingsFromDialog() {
+  return {
     ...state.settings,
     ui_language: $("#sUiLang").value,
     method: $("#sMethod").value,
@@ -404,7 +419,25 @@ async function saveSettingsFromDialog() {
     show_browser: $("#sShowBrowser").checked,
     stop_when_found: $("#sStopFound").checked,
     include_subdomains: $("#sSubdomains").checked,
+    schedule_enabled: $("#sSchedOn").checked,
+    schedule_time: $("#sSchedTime").value || "09:00",
+    notify_min_change: Math.max(1, +$("#sMinChange").value || 3),
+    audit_max_pages: Math.max(10, +$("#sAuditMax").value || 300),
+    schedule_link_check: $("#sSchedLinks").checked,
+    minimize_to_tray: $("#sTray").checked,
+    notify_windows: $("#sNotifyWin").checked,
+    telegram_bot_token: $("#sTgToken").value.trim(),
+    telegram_chat_id: $("#sTgChat").value.trim(),
+    smtp_host: $("#sSmtpHost").value.trim(),
+    smtp_port: +$("#sSmtpPort").value || 587,
+    smtp_to: $("#sSmtpTo").value.trim(),
+    smtp_user: $("#sSmtpUser").value.trim(),
+    smtp_password: $("#sSmtpPass").value,
+    smtp_from: $("#sSmtpFrom").value.trim(),
   };
+}
+async function saveSettingsFromDialog() {
+  const s = settingsFromDialog();
   await call("save_settings", { settings: s });
   state.settings = s;
   state.lang = s.ui_language;
@@ -467,6 +500,27 @@ async function init() {
   $("#detailClose").onclick = () => $("#detailDlg").close();
 
   $("#settingsBtn").onclick = openSettings;
+  $("#testNotifyBtn").onclick = async () => {
+    // Save first so the test uses what is on screen.
+    const s = settingsFromDialog();
+    await call("save_settings", { settings: s });
+    state.settings = s;
+    const errs = await call("test_notification");
+    toast(errs.length ? errs.join(" · ") : t("testOk"), 8000);
+  };
+  $("#runNowBtn").onclick = async () => {
+    await call("run_schedule_now");
+    toast(t("runStarted"));
+  };
+  async function exportRankings(ext) {
+    const p = state.current;
+    const path = await T.dialog.save({ defaultPath: `${p.domain}-siralama.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (!path) return;
+    await call("export_rankings", { projectId: p.id, path });
+    toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
+  }
+  $("#exportXlsxBtn").onclick = () => exportRankings("xlsx");
+  $("#exportPdfBtn").onclick = () => exportRankings("pdf");
   $("#settingsDlg").addEventListener("close", () => {
     if ($("#settingsDlg").returnValue === "save") saveSettingsFromDialog();
   });

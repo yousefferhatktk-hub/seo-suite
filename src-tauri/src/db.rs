@@ -132,6 +132,12 @@ impl Db {
                 data TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_link_checks ON link_checks(link_id, id);
+            CREATE TABLE IF NOT EXISTS audits (
+                id INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                data TEXT NOT NULL
+            );
             "#,
         )?;
         Ok(Self { conn })
@@ -378,6 +384,48 @@ impl Db {
             }));
         }
         Ok(out)
+    }
+
+    // ---------- audits ----------
+
+    pub fn save_audit(&self, project_id: i64, report: &crate::tools::audit::AuditReport) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO audits(project_id, data) VALUES (?1, ?2)",
+            params![project_id, serde_json::to_string(report)?],
+        )?;
+        Ok(())
+    }
+
+    /// Latest audit with its date.
+    pub fn last_audit(&self, project_id: i64) -> Result<Option<(String, crate::tools::audit::AuditReport)>> {
+        let row: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT created_at, data FROM audits WHERE project_id=?1 ORDER BY id DESC LIMIT 1",
+                params![project_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(at, d)| serde_json::from_str(&d).ok().map(|r| (at, r))))
+    }
+
+    /// Per engine and day: average best position (not found = 101) over all keywords.
+    pub fn project_trend(&self, project: &Project, subdomains: bool) -> Result<Vec<(String, String, f64)>> {
+        let mut acc: std::collections::BTreeMap<(String, String), (f64, usize)> = Default::default();
+        for (kid, _) in self.keywords(project.id)? {
+            for engine in ENGINES {
+                let mut per_day: std::collections::BTreeMap<String, i64> = Default::default();
+                for h in self.history(project, kid, engine, subdomains)? {
+                    per_day.insert(h.scanned_at[..10].to_string(), h.best.unwrap_or(101));
+                }
+                for (day, best) in per_day {
+                    let e = acc.entry((engine.to_string(), day)).or_default();
+                    e.0 += best as f64;
+                    e.1 += 1;
+                }
+            }
+        }
+        Ok(acc.into_iter().map(|((e, d), (sum, n))| (e, d, sum / n as f64)).collect())
     }
 
     pub fn keyword_text(&self, keyword_id: i64) -> Result<Option<String>> {

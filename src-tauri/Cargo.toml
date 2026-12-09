@@ -31,3 +31,7 @@ roxmltree = "0.20"
 log = "0.4"
 parking_lot = "0.12"
 scraper = "0.24"
+printpdf = "0.7"
+rust_xlsxwriter = "0.90"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
+tauri-plugin-notification = "2"

@@ -41,20 +41,42 @@ pub struct ScanRequest {
 }
 
 pub fn start(app: AppHandle, req: ScanRequest) -> Result<(), String> {
+    if app.state::<AppState>().scan.running.load(Ordering::SeqCst) {
+        return Err("Zaten bir tarama çalışıyor".into());
+    }
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = run_exclusive(app.clone(), req).await {
+            let _ = app.emit("scan-progress", Progress { state: "finished".into(), last_error: Some(e), ..Default::default() });
+        }
+    });
+    Ok(())
+}
+
+/// Runs a scan to completion (one at a time), then sends rank-change notifications.
+pub async fn run_exclusive(app: AppHandle, req: ScanRequest) -> Result<(), String> {
     let state = app.state::<AppState>();
     if state.scan.running.swap(true, Ordering::SeqCst) {
         return Err("Zaten bir tarama çalışıyor".into());
     }
     state.scan.cancel.store(false, Ordering::SeqCst);
-    let app2 = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let result = run(app2.clone(), req).await;
-        let st = app2.state::<AppState>();
-        st.scan.running.store(false, Ordering::SeqCst);
-        if let Err(e) = result {
-            let _ = app2.emit("scan-progress", Progress { state: "finished".into(), last_error: Some(e), ..Default::default() });
+    let project_id = req.project_id;
+    let result = run(app.clone(), req).await;
+    state.scan.running.store(false, Ordering::SeqCst);
+    result?;
+    if !state.scan.cancel.load(Ordering::SeqCst) {
+        let settings = state.settings.lock().clone();
+        let summary = {
+            let db = state.db.lock();
+            db.project(project_id)
+                .and_then(|p| Ok((db.overview(&p, settings.include_subdomains)?, p)))
+                .map(|(rows, p)| (p.name.clone(), crate::notify::rank_changes(&p, &rows, settings.notify_min_change)))
+        };
+        if let Ok((name, lines)) = summary {
+            for e in crate::notify::send(&app, &settings, &format!("SEO Suite: {name} sıralama değişimleri"), &lines).await {
+                log::warn!("{e}");
+            }
         }
-    });
+    }
     Ok(())
 }
 

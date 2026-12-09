@@ -26,6 +26,33 @@ pub struct Settings {
     pub include_subdomains: bool,
     /// Browser mode: stop paging once the site and all competitors are found.
     pub stop_when_found: bool,
+
+    // ---- schedule ----
+    pub schedule_enabled: bool,
+    /// Local time "HH:MM".
+    pub schedule_time: String,
+    /// Also re-check saved backlinks on scheduled runs.
+    pub schedule_link_check: bool,
+    /// Date (YYYY-MM-DD) of the last scheduled run.
+    pub last_scheduled_run: String,
+    /// Closing the window keeps the app running in the system tray.
+    pub minimize_to_tray: bool,
+
+    // ---- notifications ----
+    pub notify_windows: bool,
+    /// Only report rank changes of at least this many positions.
+    pub notify_min_change: i64,
+    pub telegram_bot_token: String,
+    pub telegram_chat_id: String,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_user: String,
+    pub smtp_password: String,
+    pub smtp_from: String,
+    pub smtp_to: String,
+
+    // ---- audit ----
+    pub audit_max_pages: usize,
 }
 
 impl Default for Settings {
@@ -44,6 +71,22 @@ impl Default for Settings {
             captcha_wait_minutes: 5,
             include_subdomains: true,
             stop_when_found: true,
+            schedule_enabled: false,
+            schedule_time: "09:00".into(),
+            schedule_link_check: true,
+            last_scheduled_run: String::new(),
+            minimize_to_tray: true,
+            notify_windows: true,
+            notify_min_change: 3,
+            telegram_bot_token: String::new(),
+            telegram_chat_id: String::new(),
+            smtp_host: String::new(),
+            smtp_port: 587,
+            smtp_user: String::new(),
+            smtp_password: String::new(),
+            smtp_from: String::new(),
+            smtp_to: String::new(),
+            audit_max_pages: 300,
         }
     }
 }

@@ -43,6 +43,7 @@
         <button data-tab="kw" data-i18n="tabKw"></button>
         <button data-tab="bl" data-i18n="tabBl"></button>
         <button data-tab="links" data-i18n="tabLinks"></button>
+        <button data-tab="audit" data-i18n="tabAudit"></button>
       </nav>
 
       <div id="tab-rank" class="tabpane">
@@ -57,6 +58,8 @@
         <span class="spacer"></span>
         <button id="scanSelBtn" class="btn small" data-i18n="scanSelected"></button>
         <button id="delSelBtn" class="btn small danger-ghost" data-i18n="deleteSelected"></button>
+        <button id="exportXlsxBtn" class="btn small">Excel</button>
+        <button id="exportPdfBtn" class="btn small">PDF</button>
       </div>
 
       <div class="table-wrap">
@@ -138,6 +141,20 @@
           </div>
         </div>
         <div class="table-wrap"><table id="linksTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+
+      <!-- Site audit -->
+      <div id="tab-audit" class="tabpane" hidden>
+        <div class="card">
+          <div class="row">
+            <div class="muted grow" data-i18n="auditIntro"></div>
+            <button id="auditExportXlsx" class="btn small">Excel</button>
+            <button id="auditExportPdf" class="btn small">PDF</button>
+            <button id="auditRunBtn" class="btn primary" data-i18n="runAudit"></button>
+          </div>
+          <div id="auditStatus" class="muted small"></div>
+        </div>
+        <div id="auditResult"></div>
       </div>
     </section>
   </main>
@@ -241,6 +258,38 @@
         <label class="chk"><input type="checkbox" id="sStopFound" /> <span data-i18n="stopWhenFound"></span></label>
       </fieldset>
       <label class="chk"><input type="checkbox" id="sSubdomains" /> <span data-i18n="includeSubdomains"></span></label>
+      <fieldset>
+        <legend data-i18n="schedule"></legend>
+        <label class="chk"><input type="checkbox" id="sSchedOn" /> <span data-i18n="scheduleOn"></span></label>
+        <div class="grid3">
+          <label><span data-i18n="scheduleTime"></span><input id="sSchedTime" type="time" /></label>
+          <label><span data-i18n="minChange"></span><input id="sMinChange" type="number" min="1" /></label>
+          <label><span data-i18n="auditMaxPages"></span><input id="sAuditMax" type="number" min="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="sSchedLinks" /> <span data-i18n="scheduleLinks"></span></label>
+        <label class="chk"><input type="checkbox" id="sTray" /> <span data-i18n="minimizeTray"></span></label>
+        <div><button type="button" id="runNowBtn" class="btn small" data-i18n="runNow"></button></div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="notifications"></legend>
+        <label class="chk"><input type="checkbox" id="sNotifyWin" /> <span data-i18n="notifyWindows"></span></label>
+        <div class="grid2">
+          <label><span>Telegram bot token</span><input id="sTgToken" type="password" autocomplete="off" /></label>
+          <label><span>Telegram chat ID</span><input id="sTgChat" autocomplete="off" /></label>
+        </div>
+        <div class="muted small" data-i18n="telegramHelp"></div>
+        <div class="grid3">
+          <label><span>SMTP host</span><input id="sSmtpHost" placeholder="smtp.gmail.com" /></label>
+          <label><span>Port</span><input id="sSmtpPort" type="number" /></label>
+          <label><span data-i18n="smtpTo"></span><input id="sSmtpTo" /></label>
+        </div>
+        <div class="grid3">
+          <label><span data-i18n="smtpUser"></span><input id="sSmtpUser" autocomplete="off" /></label>
+          <label><span data-i18n="smtpPass"></span><input id="sSmtpPass" type="password" autocomplete="off" /></label>
+          <label><span data-i18n="smtpFrom"></span><input id="sSmtpFrom" /></label>
+        </div>
+        <div><button type="button" id="testNotifyBtn" class="btn small" data-i18n="testNotify"></button></div>
+      </fieldset>
       <div class="dlg-actions">
         <span class="spacer"></span>
         <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
@@ -252,5 +301,6 @@
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="tools.js"></script>
+  <script src="audit.js"></script>
 </body>
 </html>

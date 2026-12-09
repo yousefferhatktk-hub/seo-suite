@@ -1,6 +1,7 @@
 //! SEO tools beyond rank tracking: keyword research, backlink analysis and
 //! monitoring of the user's own backlinks.
 
+pub mod audit;
 pub mod backlinks;
 pub mod dfs;
 pub mod keywords;

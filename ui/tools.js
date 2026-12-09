@@ -8,6 +8,7 @@
     document.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.id !== "tab-" + name));
     if (name === "links") loadLinks();
+    if (window.onTabShown) window.onTabShown(name);
   }
   document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 
@@ -20,6 +21,7 @@
     renderIdeas();
     const active = document.querySelector(".ptabs button.active");
     if (active && active.dataset.tab === "links") loadLinks();
+    if (active && window.onTabShown) window.onTabShown(active.dataset.tab);
   };
 
   // ---------- keyword research ----------
