@@ -35,6 +35,48 @@ pub struct Project {
     /// Search Console property, e.g. "sc-domain:example.com" or "https://www.example.com/".
     #[serde(default)]
     pub gsc_site: String,
+    /// More cities scanned separately besides the main one (`city`).
+    #[serde(default)]
+    pub extra_cities: Vec<CityLoc>,
+    /// City key the DB queries use: "" = main location, otherwise an extra city label.
+    #[serde(skip)]
+    pub scan_city: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct CityLoc {
+    pub label: String,
+    #[serde(default)]
+    pub google_location: String,
+    #[serde(default)]
+    pub yandex_region: Option<u32>,
+}
+
+impl Project {
+    /// (key, display label) of every location: main first, then extra cities.
+    pub fn city_keys(&self) -> Vec<(String, String)> {
+        let main = if self.city.is_empty() { self.country.clone() } else { self.city.clone() };
+        let mut v = vec![(String::new(), main)];
+        for c in &self.extra_cities {
+            if !c.label.trim().is_empty() && c.label != self.city && !v.iter().any(|(k, _)| k == &c.label) {
+                v.push((c.label.clone(), c.label.clone()));
+            }
+        }
+        v
+    }
+
+    /// This project as seen from one location (for URL building and DB queries).
+    pub fn for_city(&self, key: &str) -> Project {
+        let mut p = self.clone();
+        p.scan_city = String::new();
+        if let Some(c) = self.extra_cities.iter().find(|c| c.label == key && !key.is_empty()) {
+            p.city = c.label.clone();
+            p.google_location = c.google_location.clone();
+            p.yandex_region = c.yandex_region;
+            p.scan_city = key.to_string();
+        }
+        p
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -164,6 +206,13 @@ impl Db {
             );
             "#,
         )?;
+        // v1.4: scans per city ("" = main location).
+        let has_city: bool = conn
+            .prepare("SELECT 1 FROM pragma_table_info('scans') WHERE name='city'")?
+            .exists([])?;
+        if !has_city {
+            conn.execute_batch("ALTER TABLE scans ADD COLUMN city TEXT NOT NULL DEFAULT ''")?;
+        }
         Ok(Self { conn })
     }
 
@@ -250,13 +299,24 @@ impl Db {
         method: &str,
         outcome: std::result::Result<&[NewResult], &str>,
     ) -> Result<i64> {
+        self.save_scan_city(keyword_id, engine, "", method, outcome)
+    }
+
+    pub fn save_scan_city(
+        &self,
+        keyword_id: i64,
+        engine: &str,
+        city: &str,
+        method: &str,
+        outcome: std::result::Result<&[NewResult], &str>,
+    ) -> Result<i64> {
         let (status, error) = match &outcome {
             Ok(_) => ("ok", None),
             Err(e) => ("error", Some(e.to_string())),
         };
         self.conn.execute(
-            "INSERT INTO scans(keyword_id, engine, method, status, error) VALUES (?1,?2,?3,?4,?5)",
-            params![keyword_id, engine, method, status, error],
+            "INSERT INTO scans(keyword_id, engine, method, status, error, city) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![keyword_id, engine, method, status, error, city],
         )?;
         let scan_id = self.conn.last_insert_rowid();
         if let Ok(results) = outcome {
@@ -299,11 +359,11 @@ impl Db {
             .collect())
     }
 
-    fn last_scans(&self, keyword_id: i64, engine: &str, limit: usize) -> Result<Vec<(i64, String, String, Option<String>)>> {
+    fn last_scans(&self, keyword_id: i64, engine: &str, city: &str, limit: usize) -> Result<Vec<(i64, String, String, Option<String>)>> {
         let mut st = self.conn.prepare(
-            "SELECT id, scanned_at, status, error FROM scans WHERE keyword_id=?1 AND engine=?2 ORDER BY id DESC LIMIT ?3",
+            "SELECT id, scanned_at, status, error FROM scans WHERE keyword_id=?1 AND engine=?2 AND city=?3 ORDER BY id DESC LIMIT ?4",
         )?;
-        let rows = st.query_map(params![keyword_id, engine, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        let rows = st.query_map(params![keyword_id, engine, city, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -314,7 +374,7 @@ impl Db {
             let mut engines = vec![];
             for engine in ENGINES {
                 let mut cell = EngineCell::default();
-                let scans = self.last_scans(kid, engine, 20)?;
+                let scans = self.last_scans(kid, engine, &project.scan_city, 20)?;
                 if let Some((sid, at, status, error)) = scans.first().cloned() {
                     cell.scan_id = Some(sid);
                     cell.scanned_at = Some(at);
@@ -341,10 +401,10 @@ impl Db {
 
     pub fn history(&self, project: &Project, keyword_id: i64, engine: &str, subdomains: bool) -> Result<Vec<HistoryPoint>> {
         let mut st = self.conn.prepare(
-            "SELECT id, scanned_at FROM scans WHERE keyword_id=?1 AND engine=?2 AND status='ok' ORDER BY id",
+            "SELECT id, scanned_at FROM scans WHERE keyword_id=?1 AND engine=?2 AND city=?3 AND status='ok' ORDER BY id",
         )?;
         let rows: Vec<(i64, String)> = st
-            .query_map(params![keyword_id, engine], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .query_map(params![keyword_id, engine, project.scan_city], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         let mut out = vec![];
         for (sid, at) in rows {
@@ -575,6 +635,8 @@ mod tests {
                 yandex_region: None,
                 engines: vec!["google".into()],
                 gsc_site: String::new(),
+                extra_cities: vec![],
+                scan_city: String::new(),
             })
             .unwrap();
         assert_eq!(p.domain, "asdsad.com");
@@ -595,5 +657,32 @@ mod tests {
         assert_eq!(cell.previous_best, Some(8));
         assert_eq!(cell.competitors[0].1, Some(1));
         assert_eq!(db.history(&p, kid, "google", true).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn cities_are_separate() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let mut p = db
+            .save_project(Project {
+                id: 0, name: "t".into(), domain: "a.com".into(), competitors: vec![], country: "TR".into(),
+                language: "tr".into(), city: "İstanbul".into(), google_location: "Istanbul,Istanbul,Turkey".into(),
+                yandex_region: Some(213), engines: vec!["google".into()], gsc_site: String::new(),
+                extra_cities: vec![CityLoc { label: "Ankara".into(), google_location: "Ankara,Ankara,Turkey".into(), yandex_region: Some(11503) }],
+                scan_city: String::new(),
+            })
+            .unwrap();
+        p = db.project(p.id).unwrap();
+        assert_eq!(p.city_keys(), vec![("".to_string(), "İstanbul".to_string()), ("Ankara".to_string(), "Ankara".to_string())]);
+        let ank = p.for_city("Ankara");
+        assert_eq!((ank.city.as_str(), ank.google_location.as_str(), ank.yandex_region), ("Ankara", "Ankara,Ankara,Turkey", Some(11503)));
+        db.add_keywords(p.id, "k").unwrap();
+        let kid = db.keywords(p.id).unwrap()[0].0;
+        let r = |pos| [NewResult { position: pos, page: 1, url: "https://a.com/".into(), title: String::new() }];
+        db.save_scan_city(kid, "google", "", "b", Ok(&r(4))).unwrap();
+        db.save_scan_city(kid, "google", "Ankara", "b", Ok(&r(9))).unwrap();
+        let best = |pp: &Project| db.overview(pp, true).unwrap()[0].engines[0].1.matches[0].position;
+        assert_eq!(best(&p.for_city("")), 4);
+        assert_eq!(best(&ank), 9);
+        assert_eq!(db.history(&ank, kid, "google", true).unwrap().len(), 1);
     }
 }

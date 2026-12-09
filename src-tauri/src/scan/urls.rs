@@ -68,6 +68,8 @@ mod tests {
             yandex_region: Some(11508),
             engines: vec![],
             gsc_site: String::new(),
+            extra_cities: vec![],
+            scan_city: String::new(),
         }
     }
 
@@ -80,5 +82,15 @@ mod tests {
         assert!(serp_url("bing", &p, "x", 1).contains("first=11"));
         let y = serp_url("yandex", &p, "x", 3);
         assert!(y.starts_with("https://yandex.com.tr/search/") && y.contains("p=3") && y.contains("lr=11508"));
+    }
+
+    #[test]
+    fn city_changes_location() {
+        let mut p = proj();
+        p.extra_cities = vec![crate::db::CityLoc { label: "Ankara".into(), google_location: "Ankara,Ankara,Turkey".into(), yandex_region: Some(11503) }];
+        let main = serp_url("google", &p, "x", 0);
+        let ank = serp_url("google", &p.for_city("Ankara"), "x", 0);
+        assert_ne!(main, ank);
+        assert!(serp_url("yandex", &p.for_city("Ankara"), "x", 0).contains("lr=11503"));
     }
 }

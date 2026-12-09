@@ -91,18 +91,18 @@ fn delete_keywords(state: State<AppState>, ids: Vec<i64>) -> CmdResult<()> {
 }
 
 #[tauri::command]
-fn overview(state: State<AppState>, project_id: i64) -> CmdResult<Vec<KeywordRow>> {
+fn overview(state: State<AppState>, project_id: i64, city: Option<String>) -> CmdResult<Vec<KeywordRow>> {
     let subs = state.settings.lock().include_subdomains;
     let db = state.db.lock();
-    let p = db.project(project_id).map_err(err)?;
+    let p = db.project(project_id).map_err(err)?.for_city(city.as_deref().unwrap_or(""));
     db.overview(&p, subs).map_err(err)
 }
 
 #[tauri::command]
-fn history(state: State<AppState>, project_id: i64, keyword_id: i64, engine: String) -> CmdResult<Vec<HistoryPoint>> {
+fn history(state: State<AppState>, project_id: i64, keyword_id: i64, engine: String, city: Option<String>) -> CmdResult<Vec<HistoryPoint>> {
     let subs = state.settings.lock().include_subdomains;
     let db = state.db.lock();
-    let p = db.project(project_id).map_err(err)?;
+    let p = db.project(project_id).map_err(err)?.for_city(city.as_deref().unwrap_or(""));
     db.history(&p, keyword_id, &engine, subs).map_err(err)
 }
 
@@ -613,7 +613,7 @@ async fn internal_links(
 // ---------- per-page rankings ----------
 
 #[tauri::command]
-async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i64, recrawl: bool) -> CmdResult<Vec<tools::pages::PageRow>> {
+async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i64, recrawl: bool, city: Option<String>) -> CmdResult<Vec<tools::pages::PageRow>> {
     let (p, subdomains, max, audit) = {
         let db = state.db.lock();
         let s = state.settings.lock();
@@ -632,7 +632,8 @@ async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i
             report.pages
         }
     };
-    let rows = state.db.lock().overview(&p, subdomains).map_err(err)?;
+    let pc = p.for_city(city.as_deref().unwrap_or(""));
+    let rows = state.db.lock().overview(&pc, subdomains).map_err(err)?;
     Ok(tools::pages::build(&pages, &rows, &p.name))
 }
 
@@ -646,13 +647,13 @@ fn write_text_file(path: String, content: String) -> CmdResult<()> {
 
 
 #[tauri::command]
-fn export_rankings(state: State<AppState>, project_id: i64, path: String) -> CmdResult<()> {
+fn export_rankings(state: State<AppState>, project_id: i64, path: String, city: Option<String>) -> CmdResult<()> {
     let (subs, nf) = {
         let s = state.settings.lock();
         (s.include_subdomains, s.not_found_label())
     };
     let db = state.db.lock();
-    let p = db.project(project_id).map_err(err)?;
+    let p = db.project(project_id).map_err(err)?.for_city(city.as_deref().unwrap_or(""));
     let rows = db.overview(&p, subs).map_err(err)?;
     let trend = db.project_trend(&p, subs).map_err(err)?;
     let path = PathBuf::from(path);

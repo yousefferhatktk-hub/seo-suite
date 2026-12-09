@@ -85,6 +85,7 @@
       <div id="rankKwView">
       <div class="toolbar">
         <input id="filter" type="search" data-i18n-ph="filterKeywords" />
+        <select id="citySel" hidden></select>
         <label class="chk"><input type="checkbox" id="showComp" /> <span data-i18n="showCompetitors"></span></label>
         <span class="spacer"></span>
         <button id="scanSelBtn" class="btn small" data-i18n="scanSelected"></button>
@@ -99,6 +100,9 @@
           <tbody></tbody>
         </table>
         <div id="noKeywords" class="empty small" hidden data-i18n="noKeywords"></div>
+      </div>
+      <div id="cmpWrap" class="table-wrap" hidden>
+        <table id="cmpTable"><thead></thead><tbody></tbody></table>
       </div>
       </div>
       </div>
@@ -344,6 +348,8 @@
         <label><span data-i18n="language"></span><select id="pLang"></select></label>
       </div>
       <label><span data-i18n="city"></span><select id="pCity"></select></label>
+      <label><span data-i18n="extraCities"></span></label>
+      <div id="pExtraCities" class="citychips"></div>
       <div id="customCity" class="grid2" hidden>
         <label><span data-i18n="googleLocation"></span><input id="pGoogleLoc" placeholder="Istanbul,Istanbul,Turkey" /></label>
         <label><span data-i18n="yandexRegion"></span><input id="pYandexLr" type="number" placeholder="11508" /></label>

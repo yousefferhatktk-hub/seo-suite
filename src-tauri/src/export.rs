@@ -420,7 +420,7 @@ mod tests {
             .save_project(Project {
                 id: 0, name: "Test".into(), domain: "a.com".into(), competitors: vec!["b.com".into()],
                 country: "TR".into(), language: "tr".into(), city: "İstanbul".into(), google_location: String::new(),
-                yandex_region: None, engines: ENGINES.iter().map(|s| s.to_string()).collect(), gsc_site: String::new(),
+                yandex_region: None, engines: ENGINES.iter().map(|s| s.to_string()).collect(), gsc_site: String::new(), extra_cities: vec![], scan_city: String::new(),
             })
             .unwrap();
         db.add_keywords(p.id, "araç kiralama\nşişli oto").unwrap();

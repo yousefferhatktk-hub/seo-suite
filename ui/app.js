@@ -11,6 +11,7 @@ const state = {
   locations: { countries: [], cities: [] },
   projects: [],
   current: null,
+  city: "",
   rows: [],
   selected: new Set(),
   scanning: false,
@@ -102,16 +103,61 @@ async function openProject(id) {
   $("#projectView").hidden = false;
   const p = state.current;
   $("#projName").textContent = p.name;
-  const loc = [countryName(p.country), p.city].filter(Boolean).join(" / ");
+  const loc = [countryName(p.country), cityList(p).filter((c) => c.key || p.city).map((c) => c.label).join(", ")].filter(Boolean).join(" / ");
+  fillCitySel();
   $("#projMeta").textContent = `${p.domain} · ${loc} · ${langName(p.language)} · ${p.engines.map((e) => ENGINE_NAMES[e]).join(", ")}`;
   await refreshTable();
   if (window.onProjectOpened) window.onProjectOpened(p);
 }
 
+// Locations of a project: [{key, label}], main first ("" key).
+function cityList(p) {
+  const main = p.city || countryName(p.country);
+  const extra = (p.extra_cities || []).filter((c) => c.label && c.label !== p.city).map((c) => ({ key: c.label, label: c.label }));
+  return [{ key: "", label: main }, ...extra];
+}
+function fillCitySel() {
+  const p = state.current;
+  const list = cityList(p);
+  const sel = $("#citySel");
+  sel.hidden = list.length < 2;
+  if (!list.some((c) => c.key === state.city) && state.city !== "__compare") state.city = "";
+  if (list.length < 2) state.city = "";
+  sel.innerHTML = list.map((c) => `<option value="${esc(c.key)}">📍 ${esc(c.label)}</option>`).join("") + `<option value="__compare">⇄ ${t("compareCities")}</option>`;
+  sel.value = state.city;
+}
 async function refreshTable() {
   if (!state.current) return;
-  state.rows = await call("overview", { projectId: state.current.id });
+  const compare = state.city === "__compare";
+  $("#cmpWrap").hidden = !compare;
+  $("#kwTable").closest(".table-wrap").hidden = compare;
+  state.rows = await call("overview", { projectId: state.current.id, city: compare ? "" : state.city });
   renderTable();
+  if (compare) await renderCompare();
+}
+async function renderCompare() {
+  const p = state.current;
+  const list = cityList(p);
+  const all = await Promise.all(list.map((c) => call("overview", { projectId: p.id, city: c.key })));
+  const short = { google: "G", bing: "B", yandex: "Y" };
+  const q = ($("#filter").value || "").trim().toLowerCase();
+  $("#cmpTable thead").innerHTML = `<tr><th>${t("keyword")}</th>${list.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr>`;
+  $("#cmpTable tbody").innerHTML = all[0]
+    .filter((r) => !q || r.keyword.toLowerCase().includes(q))
+    .map((r, i) => {
+      const cells = all.map((rows) => {
+        const row = rows.find((x) => x.id === r.id);
+        if (!row) return "<td>—</td>";
+        const parts = row.engines.map(([e, cell]) => {
+          if (!cell.scan_id) return `<span class="muted">${short[e]} —</span>`;
+          const b = bestOf(cell);
+          return b == null ? `<span class="muted">${short[e]} ${nfLabel()}</span>` : `<span class="${b <= 3 ? "pos top3" : b <= 10 ? "pos top10" : ""}">${short[e]} <b>#${b}</b></span>`;
+        });
+        return `<td class="small">${parts.join("<br>")}</td>`;
+      });
+      return `<tr><td><b>${esc(r.keyword)}</b></td>${cells.join("")}</tr>`;
+    })
+    .join("");
 }
 
 function bestOf(cell) {
@@ -229,7 +275,7 @@ async function openDetail(keywordId, engine) {
   } else {
     const [results, hist] = await Promise.all([
       call("scan_results", { scanId: cell.scan_id }),
-      call("history", { projectId: p.id, keywordId, engine }),
+      call("history", { projectId: p.id, keywordId, engine, city: state.city === "__compare" ? "" : state.city }),
     ]);
     const matchSet = new Set(cell.matches.map((m) => m.position));
     const compDomains = p.competitors;
@@ -294,6 +340,11 @@ function fillCities(p) {
   $("#pGoogleLoc").value = p ? p.google_location || "" : "";
   $("#pYandexLr").value = p && p.yandex_region ? p.yandex_region : "";
   $("#customCity").hidden = sel.value !== "custom";
+  const extra = new Set(((p && p.extra_cities) || []).map((c) => c.label));
+  $("#pExtraCities").innerHTML = cities.length
+    ? cities.map((c, i) => `<label class="chk"><input type="checkbox" value="${i}" ${extra.has(c.label) ? "checked" : ""} /> ${esc(c.label)}</label>`).join("")
+    : `<span class="muted small">—</span>`;
+  $("#pExtraCities")._cities = cities;
 }
 
 function openProjectDialog(p) {
@@ -336,6 +387,10 @@ async function saveProjectFromDialog() {
     yandex_region: lr,
     engines: [...document.querySelectorAll("#projectDlg .engines input:checked")].map((c) => c.value),
     gsc_site: $("#pGscSite").value.trim(),
+    extra_cities: [...$("#pExtraCities").querySelectorAll("input:checked")]
+      .map((cb) => $("#pExtraCities")._cities[+cb.value])
+      .filter((c) => c.label !== city)
+      .map((c) => ({ label: c.label, google_location: c.canonical, yandex_region: c.yandex_region })),
   };
   if (!project.engines.length) project.engines = ["google"];
   const saved = await call("save_project", { project });
@@ -362,7 +417,7 @@ function onProgress(p) {
   const pct = p.total ? Math.round((p.done * 100) / p.total) : 100;
   $("#progressFill").style.width = pct + "%";
   let text;
-  if (p.state === "running") text = `${t("scanning")}: ${p.done}/${p.total} · ${ENGINE_NAMES[p.engine] || ""} · "${p.keyword}"`;
+  if (p.state === "running") text = `${t("scanning")}: ${p.done}/${p.total} · ${ENGINE_NAMES[p.engine] || ""}${p.city ? " · 📍 " + p.city : ""} · "${p.keyword}"`;
   else text = `${p.state === "cancelled" ? t("cancelled") : t("done")}: ${p.done}/${p.total}`;
   if (p.errors) text += ` · ${p.errors} ${t("errors")}` + (p.lastError ? ` (${p.lastError})` : "");
   $("#progressText").textContent = text;
@@ -476,6 +531,10 @@ async function init() {
     fillCities(null);
   };
   $("#pCity").onchange = () => ($("#customCity").hidden = $("#pCity").value !== "custom");
+  $("#citySel").onchange = () => {
+    state.city = $("#citySel").value;
+    refreshTable();
+  };
   $("#projectDlg").addEventListener("close", () => {
     if ($("#projectDlg").returnValue === "save") saveProjectFromDialog();
   });
@@ -509,7 +568,10 @@ async function init() {
     state.selected.clear();
     await refreshTable();
   };
-  $("#filter").oninput = renderTable;
+  $("#filter").oninput = () => {
+    renderTable();
+    if (state.city === "__compare") renderCompare();
+  };
   $("#showComp").onchange = renderTable;
   $("#detailClose").onclick = () => $("#detailDlg").close();
 
@@ -530,7 +592,7 @@ async function init() {
     const p = state.current;
     const path = await T.dialog.save({ defaultPath: `${p.domain}-siralama.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (!path) return;
-    await call("export_rankings", { projectId: p.id, path });
+    await call("export_rankings", { projectId: p.id, path, city: state.city === "__compare" ? "" : state.city });
     toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
   }
   $("#exportXlsxBtn").onclick = () => exportRankings("xlsx");

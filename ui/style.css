@@ -180,3 +180,7 @@ tr.orphan td { opacity: .75; }
 #pgTable td.url { max-width: 340px; }
 #pgShow { width: auto !important; flex: 0 0 auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 #rankPagesView .toolbar .btn { white-space: nowrap; }
+.citychips { display: flex; flex-wrap: wrap; gap: 4px 12px; max-height: 120px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+#citySel { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+#cmpTable td { vertical-align: top; }
+#cmpTable .pos, #cmpTable b { font-size: inherit; }

@@ -19,7 +19,7 @@
     $("#pgStatus").textContent = t("working");
     $("#pgRecrawl").disabled = true;
     try {
-      rows = await call("page_rankings", { projectId: state.current.id, recrawl });
+      rows = await call("page_rankings", { projectId: state.current.id, recrawl, city: state.city === "__compare" ? "" : state.city });
       render();
     } finally {
       $("#pgRecrawl").disabled = false;

@@ -125,7 +125,7 @@ mod tests {
             .save_project(Project {
                 id: 0, name: "t".into(), domain: "a.com".into(), competitors: vec![], country: "TR".into(),
                 language: "tr".into(), city: String::new(), google_location: String::new(), yandex_region: None,
-                engines: vec!["google".into()], gsc_site: String::new(),
+                engines: vec!["google".into()], gsc_site: String::new(), extra_cities: vec![], scan_city: String::new(),
             })
             .unwrap();
         db.add_keywords(p.id, "k1\nk2\nk3").unwrap();
