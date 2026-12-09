@@ -26,6 +26,8 @@ pub struct Settings {
     pub include_subdomains: bool,
     /// Browser mode: stop paging once the site and all competitors are found.
     pub stop_when_found: bool,
+    /// How deep to scan: 100 or 200 results.
+    pub max_results: u32,
 
     // ---- schedule ----
     pub schedule_enabled: bool,
@@ -71,6 +73,7 @@ impl Default for Settings {
             captcha_wait_minutes: 5,
             include_subdomains: true,
             stop_when_found: true,
+            max_results: 200,
             schedule_enabled: false,
             schedule_time: "09:00".into(),
             schedule_link_check: true,
@@ -92,6 +95,16 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// 100 or 200.
+    pub fn depth(&self) -> u32 {
+        if self.max_results > 100 { 200 } else { 100 }
+    }
+
+    /// Label for "not in the scanned results", e.g. "200+".
+    pub fn not_found_label(&self) -> String {
+        format!("{}+", self.depth())
+    }
+
     pub fn load(path: &PathBuf) -> Self {
         std::fs::read_to_string(path)
             .ok()

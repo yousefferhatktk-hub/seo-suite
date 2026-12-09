@@ -12,7 +12,6 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::AppState;
 
-pub const MAX_PAGES: u32 = 10;
 
 #[derive(Default)]
 pub struct ScanControl {
@@ -69,7 +68,7 @@ pub async fn run_exclusive(app: AppHandle, req: ScanRequest) -> Result<(), Strin
             let db = state.db.lock();
             db.project(project_id)
                 .and_then(|p| Ok((db.overview(&p, settings.include_subdomains)?, p)))
-                .map(|(rows, p)| (p.name.clone(), crate::notify::rank_changes(&p, &rows, settings.notify_min_change)))
+                .map(|(rows, p)| (p.name.clone(), crate::notify::rank_changes(&p, &rows, settings.notify_min_change, &settings.not_found_label())))
         };
         if let Ok((name, lines)) = summary {
             for e in crate::notify::send(&app, &settings, &format!("SEO Suite: {name} sıralama değişimleri"), &lines).await {

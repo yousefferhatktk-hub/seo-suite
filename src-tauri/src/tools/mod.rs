@@ -6,6 +6,8 @@ pub mod backlinks;
 pub mod dfs;
 pub mod keywords;
 pub mod monitor;
+pub mod onpage;
+pub mod prospects;
 pub mod suggest;
 
 pub fn http() -> reqwest::Client {

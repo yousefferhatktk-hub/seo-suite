@@ -31,7 +31,7 @@ fn best(row: &KeywordRow, engine: &str) -> (Option<i64>, Option<i64>, bool, Opti
         (false, ..) => None,
         (true, None, Some(_)) => Some(1000),
         (true, Some(_), None) => Some(-1000),
-        (true, prev, cur) => Some(prev.unwrap_or(101) - cur.unwrap_or(101)),
+        (true, prev, cur) => Some(prev.unwrap_or(crate::db::NOT_FOUND) - cur.unwrap_or(crate::db::NOT_FOUND)),
     };
     let _ = page;
     (b, change, cell.scan_id.is_some() && status == "ok", url, cell.matches.iter().map(|m| format!("#{}", m.position)).collect::<Vec<_>>().join(", "))
@@ -39,7 +39,7 @@ fn best(row: &KeywordRow, engine: &str) -> (Option<i64>, Option<i64>, bool, Opti
 
 // ---------------- Excel ----------------
 
-pub fn rankings_xlsx(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(String, String, f64)]) -> Result<()> {
+pub fn rankings_xlsx(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(String, String, f64)], nf: &str) -> Result<()> {
     let mut wb = Workbook::new();
     let bold = Format::new().set_bold().set_background_color(0xDBEAFE);
     let ws = wb.add_worksheet().set_name("Siralamalar")?;
@@ -64,7 +64,7 @@ pub fn rankings_xlsx(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(St
             let (b, change, scanned, url, all) = best(r, e);
             match (scanned, b) {
                 (true, Some(v)) => ws.write(row, col, v as f64)?,
-                (true, None) => ws.write(row, col, "100+")?,
+                (true, None) => ws.write(row, col, nf)?,
                 _ => ws.write(row, col, "")?,
             };
             match change {
@@ -87,7 +87,7 @@ pub fn rankings_xlsx(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(St
                 let v = cell.competitors.iter().find(|(d, _)| d == c).and_then(|x| x.1);
                 match v {
                     Some(v) => ws.write(row, col, v as f64)?,
-                    None if scanned => ws.write(row, col, "100+")?,
+                    None if scanned => ws.write(row, col, nf)?,
                     None => ws.write(row, col, "")?,
                 };
                 col += 1;
@@ -98,7 +98,7 @@ pub fn rankings_xlsx(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(St
     ws.set_freeze_panes(1, 1)?;
 
     let ws2 = wb.add_worksheet().set_name("Ortalama")?;
-    for (c, h) in ["Motor", "Tarih", "Ortalama sıra (100+ = 101)"].iter().enumerate() {
+    for (c, h) in ["Motor", "Tarih", "Ortalama sıra (bulunamadı = 201)"].iter().enumerate() {
         ws2.write_with_format(0, c as u16, *h, &bold)?;
     }
     for (i, (e, d, avg)) in trend.iter().enumerate() {
@@ -232,7 +232,7 @@ fn clip(s: &str, n: usize) -> String {
     if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n - 1).collect::<String>()) }
 }
 
-pub fn rankings_pdf(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(String, String, f64)]) -> Result<()> {
+pub fn rankings_pdf(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(String, String, f64)], nf: &str) -> Result<()> {
     let mut pdf = Pdf::new(&format!("SEO Suite - {}", p.name))?;
     pdf.text("Sıralama Raporu", 20.0, M, pdf.y - 4.0, true, rgb(29, 78, 216));
     pdf.y -= 12.0;
@@ -268,7 +268,7 @@ pub fn rankings_pdf(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(Str
             format!("İlk 3: {top3}"),
             format!("4-10: {top10}"),
             format!("11-100: {top100}"),
-            format!("100+: {none}"),
+            format!("{nf}: {none}"),
             format!("Yükselen: {up}   Düşen: {down}"),
         ];
         for (j, l) in lines.iter().enumerate() {
@@ -288,11 +288,11 @@ pub fn rankings_pdf(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(Str
         pdf.heading("Ortalama sıra (zamanla)");
         pdf.page_break(62.0);
         let (x0, x1, y_top, y_bot) = (M + 10.0, W - M, pdf.y - 2.0, pdf.y - 52.0);
-        let max_v = trend.iter().map(|t| t.2).fold(10.0_f64, f64::max).min(101.0) as f32;
+        let max_v = trend.iter().map(|t| t.2).fold(10.0_f64, f64::max).min(crate::db::NOT_FOUND as f64) as f32;
         let yv = |v: f32| y_top - (v - 1.0) / (max_v - 1.0) * (y_top - y_bot);
         for v in [1.0, (max_v / 2.0).round(), max_v] {
             pdf.line(&[(x0, yv(v)), (x1, yv(v))], rgb(226, 232, 240), 0.4);
-            pdf.text(&format!("{}", v as i32), 7.5, M, yv(v) - 1.0, false, muted());
+            pdf.text(&if v as i64 >= crate::db::NOT_FOUND { nf.to_string() } else { format!("{}", v as i32) }, 7.5, M, yv(v) - 1.0, false, muted());
         }
         let xd = |i: usize| x0 + i as f32 * (x1 - x0) / (days.len() - 1) as f32;
         let colors = [("google", rgb(29, 78, 216)), ("bing", rgb(22, 163, 74)), ("yandex", rgb(220, 38, 38))];
@@ -338,7 +338,7 @@ pub fn rankings_pdf(path: &Path, p: &Project, rows: &[KeywordRow], trend: &[(Str
             let x = M + kw_w + i as f32 * ecol;
             let s = match (scanned, b) {
                 (false, _) => "—".to_string(),
-                (true, None) => "100+".to_string(),
+                (true, None) => nf.to_string(),
                 (true, Some(v)) => format!("#{v}"),
             };
             let color = match b {
@@ -432,8 +432,8 @@ mod tests {
         let rows = db.overview(&p, true).unwrap();
         let trend = db.project_trend(&p, true).unwrap();
         let dir = std::env::temp_dir();
-        rankings_xlsx(&dir.join("t.xlsx"), &p, &rows, &trend).unwrap();
-        rankings_pdf(&dir.join("t.pdf"), &p, &rows, &trend).unwrap();
+        rankings_xlsx(&dir.join("t.xlsx"), &p, &rows, &trend, "200+").unwrap();
+        rankings_pdf(&dir.join("t.pdf"), &p, &rows, &trend, "200+").unwrap();
         let rep = AuditReport { start_url: "https://a.com/".into(), score: 80, ..Default::default() };
         audit_xlsx(&dir.join("a.xlsx"), &rep).unwrap();
         audit_pdf(&dir.join("a.pdf"), "a.com", &rep, &|c| c.to_string()).unwrap();
@@ -451,6 +451,6 @@ mod manual {
         let p = db.projects().unwrap().remove(0);
         let rows = db.overview(&p, true).unwrap();
         let trend = db.project_trend(&p, true).unwrap();
-        super::rankings_pdf(std::path::Path::new("/tmp/real.pdf"), &p, &rows, &trend).unwrap();
+        super::rankings_pdf(std::path::Path::new("/tmp/real.pdf"), &p, &rows, &trend, "200+").unwrap();
     }
 }

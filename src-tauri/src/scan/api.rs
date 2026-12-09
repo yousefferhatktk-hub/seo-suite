@@ -28,7 +28,7 @@ pub async fn dataforseo(engine: &str, p: &Project, keyword: &str, s: &Settings) 
         "keyword": keyword,
         "location_name": location,
         "language_code": lang,
-        "depth": 100,
+        "depth": s.depth(),
         "device": "desktop"
     }]);
     let url = format!("https://api.dataforseo.com/v3/serp/{engine}/organic/live/advanced");
@@ -93,23 +93,39 @@ pub async fn yandex(p: &Project, keyword: &str, s: &Settings) -> Result<Vec<NewR
     if let Some(lr) = yandex_region(p) {
         body["region"] = json!(lr.to_string());
     }
-    let resp = client()
-        .post("https://searchapi.api.cloud.yandex.net/v2/web/search")
-        .header("Authorization", format!("Api-Key {}", s.yandex_api_key))
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("Yandex API bağlantı hatası: {e}"))?;
-    let status = resp.status();
-    let v: Value = resp.json().await.map_err(|e| format!("Yandex API yanıtı okunamadı: {e}"))?;
-    if !status.is_success() {
-        return Err(format!("Yandex API: {}", v["message"].as_str().unwrap_or(status.as_str())));
+    // The API returns at most 100 documents per page: fetch a second page for depth 200.
+    let mut out: Vec<NewResult> = vec![];
+    for page in 0..(s.depth() / 100) {
+        body["query"]["page"] = json!(page.to_string());
+        let resp = client()
+            .post("https://searchapi.api.cloud.yandex.net/v2/web/search")
+            .header("Authorization", format!("Api-Key {}", s.yandex_api_key))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("Yandex API bağlantı hatası: {e}"))?;
+        let status = resp.status();
+        let v: Value = resp.json().await.map_err(|e| format!("Yandex API yanıtı okunamadı: {e}"))?;
+        if !status.is_success() {
+            return Err(format!("Yandex API: {}", v["message"].as_str().unwrap_or(status.as_str())));
+        }
+        let raw = v["rawData"].as_str().ok_or("Yandex API: boş yanıt")?;
+        let xml = base64::engine::general_purpose::STANDARD
+            .decode(raw)
+            .map_err(|e| format!("Yandex API: {e}"))?;
+        let batch = parse_yandex_xml(&String::from_utf8_lossy(&xml))?;
+        let n = batch.len();
+        let offset = out.len() as i64;
+        out.extend(batch.into_iter().map(|mut r| {
+            r.position += offset;
+            r.page = (r.position - 1) / 10 + 1;
+            r
+        }));
+        if n < 100 {
+            break;
+        }
     }
-    let raw = v["rawData"].as_str().ok_or("Yandex API: boş yanıt")?;
-    let xml = base64::engine::general_purpose::STANDARD
-        .decode(raw)
-        .map_err(|e| format!("Yandex API: {e}"))?;
-    parse_yandex_xml(&String::from_utf8_lossy(&xml))
+    Ok(out)
 }
 
 pub fn parse_yandex_xml(xml: &str) -> Result<Vec<NewResult>, String> {

@@ -226,20 +226,221 @@ fn last_audit(state: State<AppState>, project_id: i64) -> CmdResult<Option<(Stri
     state.db.lock().last_audit(project_id).map_err(err)
 }
 
+// ---------- on-page optimisation ----------
+
+#[tauri::command]
+async fn analyze_page(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: i64,
+    keyword: String,
+    url: String,
+) -> CmdResult<tools::onpage::Analysis> {
+    let keyword = keyword.trim().to_string();
+    if keyword.is_empty() {
+        return Err("Anahtar kelime boş".into());
+    }
+    let (p, s, serp) = {
+        let db = state.db.lock();
+        let p = db.project(project_id).map_err(err)?;
+        let serp = db.latest_serp(project_id, &keyword).map_err(err)?;
+        (p, state.settings.lock().clone(), serp)
+    };
+    let progress = |m: &str| {
+        let _ = tauri::Emitter::emit(&app, "onpage-progress", m.to_string());
+    };
+    let own = |host: &str| domain::host_matches(host, &p.domain);
+    let mut note = None;
+    // (url, domain) in ranking order
+    let mut serp_rows: Vec<(String, String)> = match serp {
+        Some((_, rows)) => rows.into_iter().map(|r| (r.url, r.domain)).collect(),
+        None => vec![],
+    };
+    if serp_rows.is_empty() && s.method == "api" && !s.dataforseo_login.is_empty() {
+        progress("SERP (DataForSEO)…");
+        match scan::api::dataforseo("google", &p, &keyword, &s).await {
+            Ok(rows) => {
+                serp_rows = rows
+                    .into_iter()
+                    .map(|r| {
+                        let d = domain::normalize_domain(&r.url);
+                        (r.url, d)
+                    })
+                    .collect()
+            }
+            Err(e) => note = Some(e),
+        }
+    }
+    if serp_rows.is_empty() && note.is_none() {
+        note = Some("no_serp".into());
+    }
+    let target = if !url.trim().is_empty() {
+        let u = url.trim();
+        if u.contains("://") { u.to_string() } else { format!("https://{u}") }
+    } else if let Some((u, _)) = serp_rows.iter().find(|(_, d)| own(d)) {
+        u.clone()
+    } else {
+        format!("https://{}/", p.domain)
+    };
+    let mut seen = std::collections::HashSet::new();
+    let comp_urls: Vec<String> = serp_rows
+        .iter()
+        .filter(|(_, d)| !own(d) && seen.insert(d.clone()))
+        .map(|(u, _)| u.clone())
+        .take(10)
+        .collect();
+
+    progress(&target);
+    let page = tools::onpage::fetch(&target, &keyword).await;
+    if let Some(e) = &page.error {
+        return Err(format!("{target}: {e}"));
+    }
+    let mut set = tokio::task::JoinSet::new();
+    for (i, u) in comp_urls.iter().enumerate() {
+        let (u, k) = (u.clone(), keyword.clone());
+        set.spawn(async move { (i, tools::onpage::fetch(&u, &k).await) });
+    }
+    let mut comps = vec![];
+    while let Some(r) = set.join_next().await {
+        if let Ok(x) = r {
+            progress(&x.1.url);
+            comps.push(x);
+        }
+    }
+    comps.sort_by_key(|(i, _)| *i);
+    let mut a = tools::onpage::build(&keyword, page, comps.into_iter().map(|(_, c)| c).collect());
+    if a.note.is_none() {
+        a.note = note;
+    }
+    Ok(a)
+}
+
+// ---------- link prospects ----------
+
+#[derive(Serialize)]
+struct ProspectRun {
+    added: usize,
+    found: usize,
+    errors: Vec<String>,
+}
+
+#[tauri::command]
+async fn find_prospects(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: i64,
+    topic: String,
+    kinds: Vec<String>,
+) -> CmdResult<ProspectRun> {
+    let topic = topic.trim().to_string();
+    if topic.is_empty() || kinds.is_empty() {
+        return Err("Konu ve en az bir fırsat türü seçin".into());
+    }
+    let (p, mut s) = {
+        let p = state.db.lock().project(project_id).map_err(err)?;
+        (p, state.settings.lock().clone())
+    };
+    if state.scan.running.swap(true, Ordering::SeqCst) {
+        return Err("Zaten bir tarama çalışıyor".into());
+    }
+    state.scan.cancel.store(false, Ordering::SeqCst);
+    let emit = |m: String| {
+        let _ = tauri::Emitter::emit(&app, "prospect-progress", m);
+    };
+    let lang = if p.language.is_empty() { p.country.to_lowercase() } else { p.language.to_lowercase() };
+    let qs = tools::prospects::queries(&kinds, &topic, &lang);
+    let use_api = s.method == "api" && !s.dataforseo_login.is_empty();
+    s.max_results = 100;
+    let cancel = state.scan.cancel.clone();
+    let mut browser = scan::browser::BrowserScanner::new(app.clone(), s.clone(), cancel.clone());
+    let mut hits = vec![];
+    let mut errors = vec![];
+    for (i, (kind, q)) in qs.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        emit(format!("{}/{} · {q}", i + 1, qs.len()));
+        let res = if use_api {
+            scan::api::dataforseo("google", &p, q, &s).await
+        } else {
+            let prog = scan::Progress { project_id, keyword: q.clone(), engine: "google".into(), state: "running".into(), ..Default::default() };
+            browser.scan_n("google", &p, q, &prog, 20, false).await
+        };
+        match res {
+            Ok(rows) => hits.extend(rows.into_iter().take(30).map(|r| (kind.clone(), r.position, r.url, r.title))),
+            Err(e) if e == "cancelled" => break,
+            Err(e) => errors.push(format!("{q}: {e}")),
+        }
+    }
+    browser.finish().await;
+    let mut list = tools::prospects::aggregate(hits, &p.domain, &p.competitors);
+    list.truncate(80);
+    let found = list.len();
+    emit(format!("{found} site · iletişim bilgileri kontrol ediliyor…"));
+    let mut set = tokio::task::JoinSet::new();
+    let mut enriched = vec![];
+    for mut pr in list {
+        if set.len() >= 8 {
+            if let Some(Ok(x)) = set.join_next().await {
+                enriched.push(x);
+            }
+        }
+        let (own, comps) = (p.domain.clone(), p.competitors.clone());
+        set.spawn(async move {
+            tools::prospects::enrich(&mut pr, &own, &comps).await;
+            pr
+        });
+    }
+    while let Some(r) = set.join_next().await {
+        if let Ok(x) = r {
+            enriched.push(x);
+        }
+    }
+    state.scan.running.store(false, Ordering::SeqCst);
+    emit(String::new());
+    let added = state.db.lock().save_prospects(project_id, &topic, &enriched).map_err(err)?;
+    Ok(ProspectRun { added, found, errors })
+}
+
+#[tauri::command]
+fn list_prospects(state: State<AppState>, project_id: i64) -> CmdResult<Vec<serde_json::Value>> {
+    state.db.lock().prospects(project_id).map_err(err)
+}
+
+#[tauri::command]
+fn update_prospect(state: State<AppState>, id: i64, status: String, note: String) -> CmdResult<()> {
+    state.db.lock().update_prospect(id, &status, &note).map_err(err)
+}
+
+#[tauri::command]
+fn delete_prospect(state: State<AppState>, id: i64) -> CmdResult<()> {
+    state.db.lock().delete_prospect(id).map_err(err)
+}
+
 // ---------- exports ----------
 
 #[tauri::command]
+fn write_text_file(path: String, content: String) -> CmdResult<()> {
+    std::fs::write(&path, content).map_err(err)
+}
+
+
+
+#[tauri::command]
 fn export_rankings(state: State<AppState>, project_id: i64, path: String) -> CmdResult<()> {
-    let subs = state.settings.lock().include_subdomains;
+    let (subs, nf) = {
+        let s = state.settings.lock();
+        (s.include_subdomains, s.not_found_label())
+    };
     let db = state.db.lock();
     let p = db.project(project_id).map_err(err)?;
     let rows = db.overview(&p, subs).map_err(err)?;
     let trend = db.project_trend(&p, subs).map_err(err)?;
     let path = PathBuf::from(path);
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        export::rankings_pdf(&path, &p, &rows, &trend).map_err(err)
+        export::rankings_pdf(&path, &p, &rows, &trend, &nf).map_err(err)
     } else {
-        export::rankings_xlsx(&path, &p, &rows, &trend).map_err(err)
+        export::rankings_xlsx(&path, &p, &rows, &trend, &nf).map_err(err)
     }
 }
 
@@ -378,6 +579,12 @@ pub fn run() {
             own_links_check,
             run_audit,
             last_audit,
+            analyze_page,
+            find_prospects,
+            list_prospects,
+            update_prospect,
+            delete_prospect,
+            write_text_file,
             export_rankings,
             export_audit,
             test_notification,

@@ -9,6 +9,9 @@ use crate::domain::{host_matches, normalize_domain};
 
 pub const ENGINES: [&str; 3] = ["google", "bing", "yandex"];
 
+/// Stand-in position for "not found" when averaging / comparing (deeper than any scan).
+pub const NOT_FOUND: i64 = 201;
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Project {
     #[serde(default)]
@@ -132,6 +135,17 @@ impl Db {
                 data TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_link_checks ON link_checks(link_id, id);
+            CREATE TABLE IF NOT EXISTS prospects (
+                id INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                domain TEXT NOT NULL,
+                topic TEXT NOT NULL DEFAULT '',
+                data TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new',
+                note TEXT NOT NULL DEFAULT '',
+                found_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(project_id, domain)
+            );
             CREATE TABLE IF NOT EXISTS audits (
                 id INTEGER PRIMARY KEY,
                 project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -409,14 +423,14 @@ impl Db {
         Ok(row.and_then(|(at, d)| serde_json::from_str(&d).ok().map(|r| (at, r))))
     }
 
-    /// Per engine and day: average best position (not found = 101) over all keywords.
+    /// Per engine and day: average best position (not found = NOT_FOUND) over all keywords.
     pub fn project_trend(&self, project: &Project, subdomains: bool) -> Result<Vec<(String, String, f64)>> {
         let mut acc: std::collections::BTreeMap<(String, String), (f64, usize)> = Default::default();
         for (kid, _) in self.keywords(project.id)? {
             for engine in ENGINES {
                 let mut per_day: std::collections::BTreeMap<String, i64> = Default::default();
                 for h in self.history(project, kid, engine, subdomains)? {
-                    per_day.insert(h.scanned_at[..10].to_string(), h.best.unwrap_or(101));
+                    per_day.insert(h.scanned_at[..10].to_string(), h.best.unwrap_or(NOT_FOUND));
                 }
                 for (day, best) in per_day {
                     let e = acc.entry((engine.to_string(), day)).or_default();
@@ -433,6 +447,75 @@ impl Db {
             .conn
             .query_row("SELECT keyword FROM keywords WHERE id=?1", params![keyword_id], |r| r.get(0))
             .optional()?)
+    }
+
+    /// Inserts new prospects, refreshing data of existing ones (status and note are kept).
+    /// Returns how many were new.
+    pub fn save_prospects(&self, project_id: i64, topic: &str, list: &[crate::tools::prospects::Prospect]) -> Result<usize> {
+        let mut added = 0;
+        for p in list {
+            let data = serde_json::to_string(p)?;
+            let n = self.conn.execute(
+                "INSERT OR IGNORE INTO prospects(project_id, domain, topic, data) VALUES (?1,?2,?3,?4)",
+                params![project_id, p.domain, topic, data],
+            )?;
+            if n == 0 {
+                self.conn.execute(
+                    "UPDATE prospects SET data=?3 WHERE project_id=?1 AND domain=?2",
+                    params![project_id, p.domain, data],
+                )?;
+            }
+            added += n;
+        }
+        Ok(added)
+    }
+
+    pub fn prospects(&self, project_id: i64) -> Result<Vec<serde_json::Value>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, topic, data, status, note, found_at FROM prospects WHERE project_id=?1 ORDER BY id DESC",
+        )?;
+        let rows = st.query_map(params![project_id], |r| {
+            let data: String = r.get(2)?;
+            let mut v: serde_json::Value = serde_json::from_str(&data).unwrap_or_default();
+            v["id"] = r.get::<_, i64>(0)?.into();
+            v["topic"] = r.get::<_, String>(1)?.into();
+            v["status"] = r.get::<_, String>(3)?.into();
+            v["note"] = r.get::<_, String>(4)?.into();
+            v["found_at"] = r.get::<_, String>(5)?.into();
+            Ok(v)
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn update_prospect(&self, id: i64, status: &str, note: &str) -> Result<()> {
+        self.conn.execute("UPDATE prospects SET status=?2, note=?3 WHERE id=?1", params![id, status, note])?;
+        Ok(())
+    }
+
+    pub fn delete_prospect(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM prospects WHERE id=?1", params![id])?;
+        Ok(())
+    }
+
+    /// Results of the latest successful scan of `keyword` in the project,
+    /// preferring Google, then Bing, then Yandex. Returns (engine, results).
+    pub fn latest_serp(&self, project_id: i64, keyword: &str) -> Result<Option<(String, Vec<ResultRow>)>> {
+        for engine in ["google", "bing", "yandex"] {
+            let sid: Option<i64> = self
+                .conn
+                .query_row(
+                    "SELECT s.id FROM scans s JOIN keywords k ON k.id=s.keyword_id
+                     WHERE k.project_id=?1 AND lower(k.keyword)=lower(?2) AND s.engine=?3 AND s.status='ok'
+                     ORDER BY s.id DESC LIMIT 1",
+                    params![project_id, keyword.trim(), engine],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(sid) = sid {
+                return Ok(Some((engine.to_string(), self.scan_results(sid)?)));
+            }
+        }
+        Ok(None)
     }
 }
 

@@ -19,10 +19,12 @@ Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalış
 
 | Sekme | Ne yapar | Ücret |
 |---|---|---|
-| Sıralama | Google, Bing, Yandex ilk 100; tüm sıralar, rakipler, ▲▼ değişim, grafik, Excel/PDF rapor | Ücretsiz (tarayıcı) veya API |
+| Sıralama | Google, Bing, Yandex ilk 100 veya ilk 200 (Ayarlar); tüm sıralar, rakipler, ▲▼ değişim, grafik, Excel/PDF rapor | Ücretsiz (tarayıcı) veya API |
 | Kelime araştırma | Google/Bing/Yandex otomatik tamamlama + harf genişletme; isteğe bağlı Google Ads hacim/CPC/rekabet, zorluk (DataForSEO) ve Yandex Wordstat | Öneriler ücretsiz, metrikler ücretli |
 | Backlink analizi | Özet, backlink listesi (canlı/yeni/kaybedilen), referans domainler, anchor metinleri, rakiplerde olup sende olmayan link fırsatları | DataForSEO |
 | Backlinklerim | Aldığın linkleri girersin; sayfa hâlâ link veriyor mu, dofollow mu kontrol eder | Ücretsiz |
+| Sayfa SEO | Bir sayfayı bir kelime için ilk 10 rakip sayfayla karşılaştırır: title/description/H1/H2/URL'de kelime, içerik uzunluğu, kelime sayısı, yoğunluk, alt metin, iç/dış link, schema, canonical, hız; rakiplerin kullanıp senin kullanmadığın terimler; 100 üzerinden puan | Ücretsiz (önce kelimeyi tara) |
+| Link fırsatları | Konuna göre misafir yazı kabul eden siteleri, kaynak/link sayfalarını, rehberleri, forumları bulur; iletişim sayfası ve e-postayı çıkarır, sana/rakibe link veriyor mu gösterir; durum takibi ve CSV | Ücretsiz (tarayıcı) veya API |
 | Site denetimi | Kırık sayfalar, başlık/açıklama, H1, yavaş sayfa, noindex, kopya içerik, alt metni, robots/sitemap; sağlık puanı, Excel/PDF | Ücretsiz |
 
 **Zamanlama ve bildirim:** Ayarlar'dan her gün belirli saatte otomatik tarama (program açıkken veya sistem tepsisindeyken). Sıra değişimleri ve kaybolan backlinkler Windows bildirimi, Telegram ve e-posta ile gelir.

@@ -16,8 +16,12 @@ const state = {
   scanning: false,
 };
 
+const NOT_FOUND = 201;
+const nfLabel = () => `${state.settings && state.settings.max_results > 100 ? 200 : 100}+`;
+
 // ---------- i18n ----------
 function t(key, vars) {
+  if (key === "notFound") return nfLabel();
   let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.tr[key] || key;
   if (vars) for (const k in vars) s = s.replace("{" + k + "}", vars[k]);
   return s;
@@ -126,11 +130,11 @@ function renderCell(cell) {
     if (cell.matches.length > 1) html += `<small class="multi" title="${cell.matches.map((x) => "#" + x.position).join(", ")}">+${cell.matches.length - 1}</small>`;
   }
   if (cell.had_previous) {
-    const prev = cell.previous_best ?? 101;
-    const now = best ?? 101;
+    const prev = cell.previous_best ?? NOT_FOUND;
+    const now = best ?? NOT_FOUND;
     const d = prev - now;
-    if (d > 0) html += ` <small class="up">▲${prev === 101 ? "" : d}</small>`;
-    else if (d < 0) html += ` <small class="down">▼${now === 101 ? "" : -d}</small>`;
+    if (d > 0) html += ` <small class="up">▲${prev === NOT_FOUND ? "" : d}</small>`;
+    else if (d < 0) html += ` <small class="down">▼${now === NOT_FOUND ? "" : -d}</small>`;
   }
   return html;
 }
@@ -255,13 +259,13 @@ async function openDetail(keywordId, engine) {
 function chartSvg(points) {
   if (points.length < 2) return `<p class="muted">${t("needTwo")}</p>`;
   const W = 760, H = 200, P = 34;
-  const vals = points.map((p) => p.best ?? 101);
-  const maxV = Math.min(101, Math.max(10, ...vals));
+  const vals = points.map((p) => p.best ?? NOT_FOUND);
+  const maxV = Math.min(NOT_FOUND, Math.max(10, ...vals));
   const x = (i) => P + (i * (W - 2 * P)) / (points.length - 1);
   const y = (v) => P + ((v - 1) * (H - 2 * P)) / (maxV - 1);
   const path = vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const ticks = [1, Math.round(maxV / 2), maxV].map((v) => `<text x="4" y="${y(v) + 4}" class="tick">${v > 100 ? "100+" : v}</text><line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`);
-  const dots = vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4"><title>${fmtDate(points[i].scanned_at)}: ${v > 100 ? "100+" : "#" + v}</title></circle>`);
+  const ticks = [1, Math.round(maxV / 2), maxV].map((v) => `<text x="4" y="${y(v) + 4}" class="tick">${v >= NOT_FOUND ? nfLabel() : v}</text><line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`);
+  const dots = vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4"><title>${fmtDate(points[i].scanned_at)}: ${v >= NOT_FOUND ? nfLabel() : "#" + v}</title></circle>`);
   return `<svg viewBox="0 0 ${W} ${H}" class="line">${ticks.join("")}<path d="${path}"/>${dots.join("")}</svg>`;
 }
 
@@ -386,6 +390,7 @@ function openSettings() {
   $("#sShowBrowser").checked = s.show_browser;
   $("#sStopFound").checked = s.stop_when_found;
   $("#sSubdomains").checked = s.include_subdomains;
+  $("#sDepth").value = s.max_results > 100 ? "200" : "100";
   $("#sSchedOn").checked = s.schedule_enabled;
   $("#sSchedTime").value = s.schedule_time;
   $("#sMinChange").value = s.notify_min_change;
@@ -419,6 +424,7 @@ function settingsFromDialog() {
     show_browser: $("#sShowBrowser").checked,
     stop_when_found: $("#sStopFound").checked,
     include_subdomains: $("#sSubdomains").checked,
+    max_results: +$("#sDepth").value,
     schedule_enabled: $("#sSchedOn").checked,
     schedule_time: $("#sSchedTime").value || "09:00",
     notify_min_change: Math.max(1, +$("#sMinChange").value || 3),

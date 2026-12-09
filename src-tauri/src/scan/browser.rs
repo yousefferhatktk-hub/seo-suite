@@ -10,7 +10,7 @@ use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::urls::serp_url;
-use super::{Progress, MAX_PAGES};
+use super::Progress;
 use crate::db::{NewResult, Project};
 use crate::domain::{host_matches, host_of, unwrap_redirect};
 use crate::settings::Settings;
@@ -201,11 +201,25 @@ impl BrowserScanner {
     /// Scans up to 10 result pages for one keyword. Stops early when the
     /// tracked site and all competitors were found (if enabled).
     pub async fn scan(&mut self, engine: &str, project: &Project, keyword: &str, progress: &Progress) -> Result<Vec<NewResult>, String> {
+        let max = self.settings.depth() as usize;
+        self.scan_n(engine, project, keyword, progress, max, self.settings.stop_when_found).await
+    }
+
+    /// Like `scan`, but collects at most `max` results (rounded up to pages of 10).
+    pub async fn scan_n(
+        &mut self,
+        engine: &str,
+        project: &Project,
+        keyword: &str,
+        progress: &Progress,
+        max: usize,
+        stop_when_found: bool,
+    ) -> Result<Vec<NewResult>, String> {
         let mut results: Vec<NewResult> = vec![];
         let mut seen = std::collections::HashSet::new();
         let mut page = 0u32;
         let mut attempts = 0;
-        while page < MAX_PAGES {
+        while page < (max as u32).div_ceil(10) {
             let url = serp_url(engine, project, keyword, page);
             self.load(&url).await?;
             let data = self.extract(engine).await?;
@@ -228,15 +242,15 @@ impl BrowserScanner {
                     continue;
                 }
                 results.push(NewResult { position: results.len() as i64 + 1, page: page as i64 + 1, url: real, title: r.title });
-                if results.len() >= 100 {
+                if results.len() >= max {
                     break;
                 }
             }
             let _ = data.url;
-            if results.len() >= 100 || results.len() == before || !data.has_next {
+            if results.len() >= max || results.len() == before || !data.has_next {
                 break;
             }
-            if self.settings.stop_when_found && all_found(project, &results, self.settings.include_subdomains) {
+            if stop_when_found && all_found(project, &results, self.settings.include_subdomains) {
                 break;
             }
             page += 1;

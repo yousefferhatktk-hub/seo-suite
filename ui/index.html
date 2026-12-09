@@ -48,6 +48,8 @@
         <button data-tab="kw" data-i18n="tabKw"></button>
         <button data-tab="bl" data-i18n="tabBl"></button>
         <button data-tab="links" data-i18n="tabLinks"></button>
+        <button data-tab="onpage" data-i18n="tabOnpage"></button>
+        <button data-tab="prospects" data-i18n="tabProspects"></button>
         <button data-tab="audit" data-i18n="tabAudit"></button>
       </nav>
 
@@ -148,6 +150,53 @@
         <div class="table-wrap"><table id="linksTable"><thead></thead><tbody></tbody></table></div>
       </div>
 
+      <!-- On-page optimisation -->
+      <div id="tab-onpage" class="tabpane" hidden>
+        <div class="card">
+          <div class="muted" data-i18n="onpageIntro"></div>
+          <div class="row wrap">
+            <input id="opKeyword" list="opKwList" class="grow" data-i18n-ph="opKeywordPh" />
+            <datalist id="opKwList"></datalist>
+            <input id="opUrl" class="grow" data-i18n-ph="opUrlPh" />
+            <button id="opRunBtn" class="btn primary" data-i18n="analyze"></button>
+          </div>
+          <div id="opStatus" class="muted small"></div>
+        </div>
+        <div id="opResult"></div>
+      </div>
+
+      <!-- Link prospects -->
+      <div id="tab-prospects" class="tabpane" hidden>
+        <div class="card">
+          <div class="muted" data-i18n="prIntro"></div>
+          <div class="row wrap">
+            <input id="prTopic" class="grow" data-i18n-ph="prTopicPh" />
+            <button id="prRunBtn" class="btn primary" data-i18n="prFind"></button>
+            <button id="prStopBtn" class="btn small" data-i18n="stop" hidden></button>
+          </div>
+          <div class="row wrap">
+            <label class="chk"><input type="checkbox" name="prKind" value="guest" checked /> <span data-i18n="pk_guest"></span></label>
+            <label class="chk"><input type="checkbox" name="prKind" value="resource" checked /> <span data-i18n="pk_resource"></span></label>
+            <label class="chk"><input type="checkbox" name="prKind" value="directory" /> <span data-i18n="pk_directory"></span></label>
+            <label class="chk"><input type="checkbox" name="prKind" value="forum" /> <span data-i18n="pk_forum"></span></label>
+            <label class="chk"><input type="checkbox" name="prKind" value="review" /> <span data-i18n="pk_review"></span></label>
+          </div>
+          <div id="prStatus" class="muted small"></div>
+        </div>
+        <div class="row toolbar">
+          <input id="prFilter" type="search" class="grow" data-i18n-ph="prFilterPh" />
+          <select id="prStatusFilter">
+            <option value="" data-i18n="all"></option>
+            <option value="new" data-i18n="ps_new"></option>
+            <option value="contacted" data-i18n="ps_contacted"></option>
+            <option value="won" data-i18n="ps_won"></option>
+            <option value="rejected" data-i18n="ps_rejected"></option>
+          </select>
+          <button id="prExportBtn" class="btn small">CSV</button>
+        </div>
+        <div class="table-wrap"><table id="prTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+
       <!-- Site audit -->
       <div id="tab-audit" class="tabpane" hidden>
         <div class="card">
@@ -237,6 +286,9 @@
           </select>
         </label>
       </div>
+      <label><span data-i18n="scanDepth"></span>
+        <select id="sDepth"><option value="100">100 (10 sayfa)</option><option value="200">200 (20 sayfa)</option></select>
+      </label>
       <fieldset>
         <legend>DataForSEO (Google, Bing)</legend>
         <div class="grid2">
@@ -307,5 +359,6 @@
   <script src="app.js"></script>
   <script src="tools.js"></script>
   <script src="audit.js"></script>
+  <script src="optimize.js"></script>
 </body>
 </html>

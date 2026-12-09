@@ -140,3 +140,18 @@ details.issue a { color: var(--primary); word-break: break-all; }
 .ver { text-align: center; font-size: 11px; color: #64748b; margin-top: 6px; }
 .side-bottom { display: flex; flex-direction: column; }
 #projectView[data-tab]:not([data-tab="rank"]) #addKwBtn, #projectView[data-tab]:not([data-tab="rank"]) #scanBtn { display: none; }
+
+/* On-page / prospects */
+.warnbox { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 8px 12px; }
+table.checks td.ic { width: 24px; text-align: center; font-weight: 700; }
+tr.ck.pass td.ic { color: var(--ok); }
+tr.ck.warn td.ic { color: var(--warn); }
+tr.ck.fail td.ic { color: var(--danger); }
+tr.ck.fail td:nth-child(2) { font-weight: 600; }
+tr.me td { background: var(--mine); font-weight: 600; }
+td.url { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terms { display: flex; flex-wrap: wrap; gap: 6px; }
+.terms .tag b { color: var(--primary); margin-left: 4px; }
+#prTable input.prNote { width: 100%; min-width: 80px; max-width: 160px; }
+.toolbar select, #prTable select, #prTable input.prNote { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+#prFilter { width: auto !important; }

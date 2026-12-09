@@ -19,7 +19,7 @@ fn engine_name(e: &str) -> &'static str {
 
 /// Lines like "araç kiralama · Google: 8 → 3 (▲5)" for changes at or above
 /// `min_change`, plus entries/exits of the top 100. Biggest moves first.
-pub fn rank_changes(p: &Project, rows: &[KeywordRow], min_change: i64) -> Vec<String> {
+pub fn rank_changes(p: &Project, rows: &[KeywordRow], min_change: i64, not_found: &str) -> Vec<String> {
     let mut out: Vec<(i64, String)> = vec![];
     for r in rows {
         for (engine, cell) in &r.engines {
@@ -28,8 +28,8 @@ pub fn rank_changes(p: &Project, rows: &[KeywordRow], min_change: i64) -> Vec<St
             }
             let now = cell.matches.first().map(|m| m.position);
             let prev = cell.previous_best;
-            let fmt = |v: Option<i64>| v.map(|x| x.to_string()).unwrap_or_else(|| "100+".into());
-            let delta = prev.unwrap_or(101) - now.unwrap_or(101);
+            let fmt = |v: Option<i64>| v.map(|x| x.to_string()).unwrap_or_else(|| not_found.to_string());
+            let delta = prev.unwrap_or(crate::db::NOT_FOUND) - now.unwrap_or(crate::db::NOT_FOUND);
             if delta == 0 || (delta.abs() < min_change.max(1) && prev.is_some() && now.is_some()) {
                 continue;
             }
@@ -137,7 +137,7 @@ mod tests {
         db.save_scan(ids[1], "google", "b", Ok(&r(6))).unwrap(); // -1, below threshold
         db.save_scan(ids[2], "google", "b", Ok(&[])).unwrap();
         db.save_scan(ids[2], "google", "b", Ok(&r(40))).unwrap(); // entered top 100
-        let lines = rank_changes(&p, &db.overview(&p, true).unwrap(), 3);
+        let lines = rank_changes(&p, &db.overview(&p, true).unwrap(), 3, "100+");
         assert_eq!(lines.len(), 2);
         assert!(lines.iter().any(|l| l == "k1 · Google: 8 → 3 (▲5)"));
         assert!(lines.iter().any(|l| l == "k3 · Google: 100+ → 40 (▲)"));
