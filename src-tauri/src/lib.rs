@@ -610,6 +610,32 @@ async fn internal_links(
     Ok(out)
 }
 
+// ---------- per-page rankings ----------
+
+#[tauri::command]
+async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i64, recrawl: bool) -> CmdResult<Vec<tools::pages::PageRow>> {
+    let (p, subdomains, max, audit) = {
+        let db = state.db.lock();
+        let s = state.settings.lock();
+        (db.project(project_id).map_err(err)?, s.include_subdomains, s.audit_max_pages.clamp(10, 5000), db.last_audit(project_id).map_err(err)?)
+    };
+    let pages = match audit {
+        Some((_, r)) if !recrawl => r.pages,
+        _ => {
+            let app2 = app.clone();
+            let progress = move |m: String| {
+                let _ = tauri::Emitter::emit(&app2, "pages-progress", m);
+            };
+            let report = tools::audit::run(&progress, &p.domain, max).await?;
+            state.db.lock().save_audit(project_id, &report).map_err(err)?;
+            let _ = tauri::Emitter::emit(&app, "pages-progress", String::new());
+            report.pages
+        }
+    };
+    let rows = state.db.lock().overview(&p, subdomains).map_err(err)?;
+    Ok(tools::pages::build(&pages, &rows, &p.name))
+}
+
 // ---------- exports ----------
 
 #[tauri::command]
@@ -787,6 +813,7 @@ pub fn run() {
             gsc_inspect,
             pagespeed,
             internal_links,
+            page_rankings,
             export_rankings,
             export_audit,
             test_notification,

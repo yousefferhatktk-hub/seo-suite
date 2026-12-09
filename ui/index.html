@@ -61,6 +61,28 @@
         <div id="progressText" class="muted"></div>
       </div>
 
+      <div class="seg" id="rankViewSeg">
+        <button data-view="kw" class="active" data-i18n="viewKeywords"></button>
+        <button data-view="pages" data-i18n="viewPages"></button>
+      </div>
+      <div id="rankPagesView" hidden>
+        <div class="toolbar">
+          <input id="pgFilter" type="search" data-i18n-ph="pgFilterPh" />
+          <select id="pgShow">
+            <option value="" data-i18n="all"></option>
+            <option value="ranking" data-i18n="pgRanking"></option>
+            <option value="none" data-i18n="pgNotRanking"></option>
+            <option value="untracked" data-i18n="pgUntracked"></option>
+          </select>
+          <span class="spacer"></span>
+          <span id="pgStatus" class="muted small"></span>
+          <button id="pgRecrawl" class="btn small" data-i18n="pgRecrawl"></button>
+          <button id="pgTrackAll" class="btn small primary" data-i18n="pgTrackAll"></button>
+        </div>
+        <div class="muted small" data-i18n="pgIntro"></div>
+        <div class="table-wrap"><table id="pgTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div id="rankKwView">
       <div class="toolbar">
         <input id="filter" type="search" data-i18n-ph="filterKeywords" />
         <label class="chk"><input type="checkbox" id="showComp" /> <span data-i18n="showCompetitors"></span></label>
@@ -77,6 +99,7 @@
           <tbody></tbody>
         </table>
         <div id="noKeywords" class="empty small" hidden data-i18n="noKeywords"></div>
+      </div>
       </div>
       </div>
 
@@ -462,5 +485,6 @@
   <script src="audit.js"></script>
   <script src="optimize.js"></script>
   <script src="boost.js"></script>
+  <script src="pages.js"></script>
 </body>
 </html>

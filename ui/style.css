@@ -167,3 +167,16 @@ ul.opps { margin: 0; padding-left: 18px; }
 #scForm { margin: 8px 0; }
 #scForm label { display: flex; flex-direction: column; gap: 4px; }
 #scForm input, #scForm textarea { width: 100%; }
+
+/* Rankings: keywords / pages view */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.seg button { border: none; background: var(--panel); padding: 6px 14px; cursor: pointer; color: var(--muted); }
+.seg button.active { background: var(--primary); color: #fff; }
+.rk { display: inline-block; padding: 1px 7px; margin: 1px 0; border-radius: 6px; background: var(--border); white-space: nowrap; }
+.rk.top3 b, b.top3 { color: var(--ok); }
+.rk.top10 b, b.top10 { color: var(--primary); }
+.rk.top20 b, b.top20 { color: var(--warn); }
+tr.orphan td { opacity: .75; }
+#pgTable td.url { max-width: 340px; }
+#pgShow { width: auto !important; flex: 0 0 auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+#rankPagesView .toolbar .btn { white-space: nowrap; }

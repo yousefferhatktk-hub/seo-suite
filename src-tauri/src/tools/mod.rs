@@ -10,6 +10,7 @@ pub mod internal;
 pub mod keywords;
 pub mod monitor;
 pub mod onpage;
+pub mod pages;
 pub mod pagespeed;
 pub mod prospects;
 pub mod suggest;
