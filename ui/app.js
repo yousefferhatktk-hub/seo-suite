@@ -182,6 +182,8 @@ function renderCell(cell) {
     if (d > 0) html += ` <small class="up">▲${prev === NOT_FOUND ? "" : d}</small>`;
     else if (d < 0) html += ` <small class="down">▼${now === NOT_FOUND ? "" : -d}</small>`;
   }
+  if (cell.local != null) html += ` <span class="feat map" title="${esc(t("featLocal"))}">📍${cell.local}</span>`;
+  if (cell.ad != null) html += ` <span class="feat ad" title="${esc(t("featAd"))}">${t("adShort")}${cell.ad}</span>`;
   return html;
 }
 
@@ -273,10 +275,19 @@ async function openDetail(keywordId, engine) {
   } else if (cell.status !== "ok") {
     body.innerHTML = `<p class="err">${t("error")}: ${esc(cell.error)}</p>`;
   } else {
-    const [results, hist] = await Promise.all([
+    const [results, hist, feats] = await Promise.all([
       call("scan_results", { scanId: cell.scan_id }),
       call("history", { projectId: p.id, keywordId, engine, city: state.city === "__compare" ? "" : state.city }),
+      call("scan_features", { scanId: cell.scan_id }),
     ]);
+    const own = (d) => d === p.domain || d.endsWith("." + p.domain);
+    const featTable = (kind) => {
+      const list = feats.filter((f) => f.kind === kind);
+      if (!list.length) return "";
+      return `<h3>${t(kind === "local" ? "featLocalTitle" : "featAdTitle")}</h3><table class="res"><tbody>${list
+        .map((r) => `<tr class="${own(r.domain) ? "mine" : isComp(r.domain) ? "rival" : ""}"><td>#${r.position}</td><td><div>${esc(r.title)}</div><a href="#" data-url="${esc(r.url)}">${esc(r.url)}</a></td></tr>`)
+        .join("")}</tbody></table>`;
+    };
     const matchSet = new Set(cell.matches.map((m) => m.position));
     const compDomains = p.competitors;
     const isComp = (d) => compDomains.some((c) => d === c || d.endsWith("." + c));
@@ -290,6 +301,7 @@ async function openDetail(keywordId, engine) {
     body.innerHTML = `
       <h3>${t("positions")}</h3>
       ${cell.matches.length ? resTable(cell.matches) : `<p class="muted">${t("noMatch")}</p>`}
+      ${featTable("local")}${featTable("ad")}
       <h3>${t("history")}</h3>
       <div class="chart">${chartSvg(hist)}</div>
       <h3>${t("allResults")} <small class="muted">(${results.length}) · ${fmtDate(cell.scanned_at)}</small></h3>

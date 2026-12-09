@@ -6,7 +6,15 @@
     var engine = "__ENGINE__";
     var host = location.hostname;
     var path = location.pathname;
-    var out = { url: location.href, captcha: false, consent: false, results: [], hasNext: false };
+    var out = { url: location.href, captcha: false, consent: false, results: [], hasNext: false, nextUrl: "", local: [], ads: [] };
+    function absHref(a) {
+      return a && a.href && a.href.indexOf("http") === 0 ? a.href : "";
+    }
+    function extra(list, a, title) {
+      if (!a || !a.href || a.href.indexOf("http") !== 0) return;
+      for (var q = 0; q < list.length; q++) if (list[q].url === a.href) return;
+      list.push({ url: a.href, title: (title || a.innerText || "").trim().slice(0, 300) });
+    }
     var seen = {};
     function push(a, title) {
       if (!a) return;
@@ -26,7 +34,32 @@
         if (/(^|\.)google\./.test(h) && a.pathname !== "/url") continue;
         push(a, hs[i].innerText);
       }
-      out.hasNext = !!document.querySelector("#pnnext, a[aria-label='Next page'], a[id='pnnext']");
+      var gn = document.querySelector("a#pnnext, a[aria-label='Next page'], a[aria-label='Sonraki sayfa']");
+      out.hasNext = !!gn;
+      out.nextUrl = absHref(gn);
+      // Local pack (map results): the business "Website" buttons, in pack order.
+      var lp = document.querySelectorAll("#rso a[href]");
+      for (var x = 0; x < lp.length; x++) {
+        var la = lp[x];
+        var txt = (la.innerText || la.getAttribute("aria-label") || "").trim();
+        if (!/^(Web sitesi|Website|Веб-сайт|Сайт)$/i.test(txt)) continue;
+        if (/(^|\.)google\./.test(la.hostname)) continue;
+        var nm = "";
+        for (var up = la.parentElement, d = 0; up && d < 10 && !nm; up = up.parentElement, d++) {
+          var hh = up.querySelector("[role='heading'], .OSrXXb, .dbg0pd");
+          if (hh) nm = hh.innerText;
+        }
+        extra(out.local, la, nm || la.hostname);
+      }
+      // Ads at the top and bottom.
+      var ad = document.querySelectorAll("#tads a[href], #tadsb a[href], #bottomads a[href]");
+      for (var y = 0; y < ad.length; y++) {
+        var aa = ad[y];
+        if (/(^|\.)google\./.test(aa.hostname)) continue;
+        var hd = aa.querySelector("[role='heading'], h3");
+        if (!hd) continue;
+        extra(out.ads, aa, hd.innerText);
+      }
     } else if (engine === "bing") {
       out.captcha = !!document.querySelector("#b_captcha, .b_captcha, #challenge-form, iframe[src*='challenge']") || path.indexOf("/challenge") >= 0;
       var items = document.querySelectorAll("#b_results > li.b_algo");
@@ -34,7 +67,9 @@
         var link = items[j].querySelector("h2 a[href]");
         push(link, link && link.innerText);
       }
-      out.hasNext = !!document.querySelector("a.sb_pagN, a[title='Next page'], a[aria-label='Next page']");
+      var bn = document.querySelector("a.sb_pagN, a[title='Next page'], a[aria-label='Next page'], a[aria-label='Sonraki sayfa'], a[title='Sonraki sayfa']");
+      out.hasNext = !!bn;
+      out.nextUrl = absHref(bn);
     } else {
       out.captcha = path.indexOf("showcaptcha") >= 0 || !!document.querySelector(".CheckboxCaptcha, .AdvancedCaptcha, form[action*='checkcaptcha']");
       var lis = document.querySelectorAll("#search-result > li.serp-item, ul#search-result li[data-cid]");
@@ -48,7 +83,9 @@
         var t = li.querySelector(".OrganicTitle-LinkText, h2");
         push(l, t ? t.innerText : l.innerText);
       }
-      out.hasNext = !!document.querySelector(".Pager-Item_type_next, a[aria-label='Next page'], a[aria-label='Следующая страница'], a[aria-label='Sonraki sayfa']");
+      var yn = document.querySelector("a.Pager-Item_type_next, .Pager-Item_type_next a, a[aria-label='Next page'], a[aria-label='Следующая страница'], a[aria-label='Sonraki sayfa']");
+      out.hasNext = !!(yn || document.querySelector(".Pager-Item_type_next"));
+      out.nextUrl = absHref(yn);
     }
     window.__seoMark = 1;
     return JSON.stringify(out);

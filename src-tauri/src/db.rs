@@ -101,6 +101,10 @@ pub struct EngineCell {
     pub had_previous: bool,
     /// Best position per competitor domain.
     pub competitors: Vec<(String, Option<i64>)>,
+    /// Position of the site in the map (local pack) results, if any.
+    pub local: Option<i64>,
+    /// Position of the site among the ads, if any.
+    pub ad: Option<i64>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -198,6 +202,15 @@ impl Db {
                 submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
                 PRIMARY KEY(project_id, url)
             );
+            CREATE TABLE IF NOT EXISTS serp_features (
+                scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_features_scan ON serp_features(scan_id);
             CREATE TABLE IF NOT EXISTS audits (
                 id INTEGER PRIMARY KEY,
                 project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -351,6 +364,34 @@ impl Db {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    pub fn features(&self, scan_id: i64) -> Result<Vec<serde_json::Value>> {
+        let mut st = self.conn.prepare("SELECT kind, position, url, domain, title FROM serp_features WHERE scan_id=?1 ORDER BY kind, position")?;
+        let rows = st.query_map(params![scan_id], |r| {
+            Ok(serde_json::json!({ "kind": r.get::<_, String>(0)?, "position": r.get::<_, i64>(1)?, "url": r.get::<_, String>(2)?, "domain": r.get::<_, String>(3)?, "title": r.get::<_, String>(4)? }))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn save_features(&self, scan_id: i64, kind: &str, list: &[NewResult]) -> Result<()> {
+        for r in list {
+            self.conn.execute(
+                "INSERT INTO serp_features(scan_id, kind, position, url, domain, title) VALUES (?1,?2,?3,?4,?5,?6)",
+                params![scan_id, kind, r.position, r.url, crate::domain::host_of(&r.url), r.title],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Best position of `domain` in a SERP feature ("local" | "ad") of a scan.
+    fn feature_pos(&self, scan_id: i64, kind: &str, domain: &str, subdomains: bool) -> Result<Option<i64>> {
+        let mut st = self.conn.prepare("SELECT position, domain FROM serp_features WHERE scan_id=?1 AND kind=?2 ORDER BY position")?;
+        let rows: Vec<(i64, String)> = st.query_map(params![scan_id, kind], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        Ok(rows
+            .into_iter()
+            .find(|(_, d)| if subdomains { host_matches(d, domain) } else { d == domain })
+            .map(|(p, _)| p))
+    }
+
     fn matches_in(&self, scan_id: i64, domain: &str, subdomains: bool) -> Result<Vec<ResultRow>> {
         Ok(self
             .scan_results(scan_id)?
@@ -382,6 +423,8 @@ impl Db {
                     cell.error = error;
                     if status == "ok" {
                         cell.matches = self.matches_in(sid, &project.domain, subdomains)?;
+                        cell.local = self.feature_pos(sid, "local", &project.domain, subdomains)?;
+                        cell.ad = self.feature_pos(sid, "ad", &project.domain, subdomains)?;
                         for c in &project.competitors {
                             let best = self.matches_in(sid, c, subdomains)?.first().map(|r| r.position);
                             cell.competitors.push((c.clone(), best));

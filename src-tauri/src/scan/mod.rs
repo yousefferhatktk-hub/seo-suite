@@ -149,7 +149,14 @@ async fn run(app: AppHandle, req: ScanRequest) -> Result<(), String> {
             {
                 let db = state.db.lock();
                 let saved = match &outcome {
-                    Ok(r) => db.save_scan_city(*kid, engine, city_key, method, Ok(r)),
+                    Ok(r) => db.save_scan_city(*kid, engine, city_key, method, Ok(r)).and_then(|sid| {
+                        if !use_api {
+                            for (kind, list) in &browser.last_features {
+                                db.save_features(sid, kind, list)?;
+                            }
+                        }
+                        Ok(sid)
+                    }),
                     Err(e) => db.save_scan_city(*kid, engine, city_key, method, Err(e)),
                 };
                 if let Err(e) = saved {

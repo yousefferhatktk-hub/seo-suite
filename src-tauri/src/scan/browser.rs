@@ -26,6 +26,11 @@ struct PageData {
     consent: bool,
     results: Vec<RawResult>,
     has_next: bool,
+    next_url: String,
+    /// Google local pack (map) businesses' websites, in pack order.
+    local: Vec<RawResult>,
+    /// Paid results.
+    ads: Vec<RawResult>,
     error: Option<String>,
 }
 
@@ -43,12 +48,14 @@ pub struct BrowserScanner {
     /// Index into settings.proxies; None = direct connection.
     proxy: Option<usize>,
     rotations: usize,
+    /// SERP features of the last scan's first page: (kind "local" | "ad", results).
+    pub last_features: Vec<(String, Vec<NewResult>)>,
 }
 
 impl BrowserScanner {
     pub fn new(app: AppHandle, settings: Settings, cancel: Arc<AtomicBool>) -> Self {
         let proxy = if settings.proxies.is_empty() { None } else { Some(0) };
-        Self { app, settings, cancel, proxy, rotations: 0 }
+        Self { app, settings, cancel, proxy, rotations: 0, last_features: vec![] }
     }
 
     fn cancelled(&self) -> bool {
@@ -219,8 +226,16 @@ impl BrowserScanner {
         let mut seen = std::collections::HashSet::new();
         let mut page = 0u32;
         let mut attempts = 0;
-        while page < (max as u32).div_ceil(10) {
-            let url = serp_url(engine, project, keyword, page);
+        // Bing shows a varying number of results per page, so follow its own "next" link.
+        let mut next_url: Option<String> = None;
+        self.last_features.clear();
+        // Bing often shows fewer than 10 organic results per page, so allow more pages there.
+        let max_pages = (max as u32).div_ceil(10) * if engine == "bing" { 3 } else { 1 };
+        while page < max_pages {
+            let url = match (&next_url, engine) {
+                (Some(u), "bing") => u.clone(),
+                _ => serp_url(engine, project, keyword, page),
+            };
             self.load(&url).await?;
             let data = self.extract(engine).await?;
             if data.captcha || data.consent {
@@ -235,6 +250,16 @@ impl BrowserScanner {
                 continue;
             }
             attempts = 0;
+            if page == 0 {
+                let conv = |v: &[RawResult]| -> Vec<NewResult> {
+                    v.iter()
+                        .enumerate()
+                        .map(|(i, r)| NewResult { position: i as i64 + 1, page: 1, url: unwrap_redirect(&r.url), title: r.title.clone() })
+                        .collect()
+                };
+                self.last_features = vec![("local".into(), conv(&data.local)), ("ad".into(), conv(&data.ads))];
+            }
+            next_url = if data.next_url.starts_with("http") { Some(data.next_url.clone()) } else { None };
             let before = results.len();
             for r in data.results {
                 let real = unwrap_redirect(&r.url);
@@ -247,7 +272,9 @@ impl BrowserScanner {
                 }
             }
             let _ = data.url;
-            if results.len() >= max || results.len() == before || !data.has_next {
+            // Google/Yandex pages are built by offset, so a missing "next" link (e.g. a
+            // different layout) does not end the scan; an empty page does.
+            if results.len() >= max || results.len() == before || (!data.has_next && engine == "bing") {
                 break;
             }
             if stop_when_found && all_found(project, &results, self.settings.include_subdomains) {

@@ -107,6 +107,11 @@ fn history(state: State<AppState>, project_id: i64, keyword_id: i64, engine: Str
 }
 
 #[tauri::command]
+fn scan_features(state: State<AppState>, scan_id: i64) -> CmdResult<Vec<serde_json::Value>> {
+    state.db.lock().features(scan_id).map_err(err)
+}
+
+#[tauri::command]
 fn scan_results(state: State<AppState>, scan_id: i64) -> CmdResult<Vec<ResultRow>> {
     state.db.lock().scan_results(scan_id).map_err(err)
 }
@@ -815,6 +820,7 @@ pub fn run() {
             pagespeed,
             internal_links,
             page_rankings,
+            scan_features,
             export_rankings,
             export_audit,
             test_notification,

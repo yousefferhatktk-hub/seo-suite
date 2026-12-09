@@ -184,3 +184,6 @@ tr.orphan td { opacity: .75; }
 #citySel { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 #cmpTable td { vertical-align: top; }
 #cmpTable .pos, #cmpTable b { font-size: inherit; }
+.feat { display: inline-block; font-size: 11px; padding: 0 5px; border-radius: 6px; margin-left: 2px; white-space: nowrap; }
+.feat.map { background: #dcfce7; color: #166534; }
+.feat.ad { background: #fef3c7; color: #92400e; }
