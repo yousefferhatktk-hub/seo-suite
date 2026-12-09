@@ -4,7 +4,7 @@ Google, Bing ve Yandex için sıralama takip ve SEO aracı. Rust + Tauri ile yaz
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından en son `SEO Suite_x.y.z_x64-setup.exe` dosyasını indirip çalıştır.
+[Releases](../../releases/latest) sayfasından en son `SEO Suite_x.y.z_x64-setup.exe` dosyasını indirip çalıştır.
 Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de (kurulum dosyası imzasız).
 
 ## Kullanım
