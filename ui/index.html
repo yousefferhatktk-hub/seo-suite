@@ -38,6 +38,14 @@
         </div>
       </header>
 
+      <nav class="ptabs">
+        <button data-tab="rank" class="active" data-i18n="tabRank"></button>
+        <button data-tab="kw" data-i18n="tabKw"></button>
+        <button data-tab="bl" data-i18n="tabBl"></button>
+        <button data-tab="links" data-i18n="tabLinks"></button>
+      </nav>
+
+      <div id="tab-rank" class="tabpane">
       <div id="progress" class="progress" hidden>
         <div class="bar"><div id="progressFill"></div></div>
         <div id="progressText" class="muted"></div>
@@ -57,6 +65,79 @@
           <tbody></tbody>
         </table>
         <div id="noKeywords" class="empty small" hidden data-i18n="noKeywords"></div>
+      </div>
+      </div>
+
+      <!-- Keyword research -->
+      <div id="tab-kw" class="tabpane" hidden>
+        <div class="card">
+          <div class="row">
+            <input id="kwSeed" class="grow" data-i18n-ph="seedPh" />
+            <button id="kwRunBtn" class="btn primary" data-i18n="research"></button>
+          </div>
+          <div class="row wrap">
+            <label class="chk"><input type="checkbox" class="kwEng" value="google" checked /> Google <span data-i18n="suggestions"></span></label>
+            <label class="chk"><input type="checkbox" class="kwEng" value="bing" checked /> Bing <span data-i18n="suggestions"></span></label>
+            <label class="chk"><input type="checkbox" class="kwEng" value="yandex" /> Yandex <span data-i18n="suggestions"></span></label>
+            <label class="chk"><input type="checkbox" id="kwExpand" checked /> <span data-i18n="expandAz"></span></label>
+          </div>
+          <div class="row wrap">
+            <label class="chk"><input type="checkbox" id="kwDfsIdeas" /> <span data-i18n="dfsIdeas"></span></label>
+            <label class="chk"><input type="checkbox" id="kwDfsMetrics" /> <span data-i18n="dfsMetrics"></span></label>
+            <label class="chk"><input type="checkbox" id="kwWordstat" /> <span data-i18n="wordstat"></span></label>
+          </div>
+          <div id="kwStatus" class="muted"></div>
+        </div>
+        <div class="toolbar">
+          <input id="kwFilter" type="search" data-i18n-ph="filterKeywords" />
+          <span id="kwCount" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="kwCopyBtn" class="btn small" data-i18n="copy"></button>
+          <button id="kwToProjectBtn" class="btn small primary" data-i18n="addToProject"></button>
+        </div>
+        <div class="table-wrap"><table id="kwResTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+
+      <!-- Backlink analysis -->
+      <div id="tab-bl" class="tabpane" hidden>
+        <div class="card">
+          <div class="row wrap">
+            <label class="inline"><span data-i18n="site"></span> <select id="blTarget"></select></label>
+            <select id="blKind">
+              <option value="summary" data-i18n="blSummary"></option>
+              <option value="backlinks" data-i18n="blBacklinks"></option>
+              <option value="referring_domains" data-i18n="blDomains"></option>
+              <option value="anchors" data-i18n="blAnchors"></option>
+              <option value="gap" data-i18n="blGap"></option>
+            </select>
+            <select id="blStatus">
+              <option value="live" data-i18n="blLive"></option>
+              <option value="new" data-i18n="blNew"></option>
+              <option value="lost" data-i18n="blLost"></option>
+            </select>
+            <label class="chk"><input type="checkbox" id="blOnePerDomain" /> <span data-i18n="onePerDomain"></span></label>
+            <button id="blRunBtn" class="btn primary" data-i18n="analyze"></button>
+          </div>
+          <div class="muted small" data-i18n="blNote"></div>
+          <div id="blStatusText" class="muted"></div>
+        </div>
+        <div id="blResult"></div>
+      </div>
+
+      <!-- Own backlink monitor -->
+      <div id="tab-links" class="tabpane" hidden>
+        <div class="card">
+          <div class="muted" data-i18n="linksIntro"></div>
+          <textarea id="linksText" rows="3" data-i18n-ph="linksPh"></textarea>
+          <div class="row">
+            <button id="linksAddBtn" class="btn" data-i18n="add"></button>
+            <span class="spacer"></span>
+            <span id="linksStatus" class="muted"></span>
+            <button id="linksDelBtn" class="btn small danger-ghost" data-i18n="deleteSelected"></button>
+            <button id="linksCheckBtn" class="btn primary" data-i18n="checkAll"></button>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="linksTable"><thead></thead><tbody></tbody></table></div>
       </div>
     </section>
   </main>
@@ -170,5 +251,6 @@
 
   <script src="i18n.js"></script>
   <script src="app.js"></script>
+  <script src="tools.js"></script>
 </body>
 </html>

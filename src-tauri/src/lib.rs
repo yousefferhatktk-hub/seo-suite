@@ -5,6 +5,7 @@ mod domain;
 mod locations;
 mod scan;
 mod settings;
+mod tools;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -126,6 +127,62 @@ fn show_scanner(app: AppHandle) {
     }
 }
 
+// ---------- keyword research ----------
+
+#[tauri::command]
+async fn keyword_research(app: AppHandle, state: State<'_, AppState>, req: tools::keywords::ResearchRequest) -> CmdResult<tools::keywords::ResearchResult> {
+    let s = state.settings.lock().clone();
+    tools::keywords::research(&app, &s, req).await
+}
+
+// ---------- backlinks ----------
+
+#[tauri::command]
+async fn backlinks_query(state: State<'_, AppState>, req: tools::backlinks::BacklinkRequest) -> CmdResult<serde_json::Value> {
+    let s = state.settings.lock().clone();
+    let gap = req.kind == "gap";
+    let r = tools::backlinks::run(&s, req).await?;
+    if gap {
+        return Ok(serde_json::json!({ "items": tools::backlinks::flatten_gap(&r), "total_count": r["total_count"] }));
+    }
+    Ok(r)
+}
+
+#[tauri::command]
+fn own_links_list(state: State<AppState>, project_id: i64) -> CmdResult<Vec<serde_json::Value>> {
+    state.db.lock().own_links(project_id).map_err(err)
+}
+
+#[tauri::command]
+fn own_links_add(state: State<AppState>, project_id: i64, text: String) -> CmdResult<usize> {
+    state.db.lock().add_own_links(project_id, &text).map_err(err)
+}
+
+#[tauri::command]
+fn own_links_delete(state: State<AppState>, ids: Vec<i64>) -> CmdResult<()> {
+    state.db.lock().delete_own_links(&ids).map_err(err)
+}
+
+/// Re-checks every saved backlink of a project. Returns how many are missing.
+#[tauri::command]
+async fn own_links_check(app: AppHandle, state: State<'_, AppState>, project_id: i64) -> CmdResult<usize> {
+    let (domain, links) = {
+        let db = state.db.lock();
+        (db.project(project_id).map_err(err)?.domain, db.own_link_ids(project_id).map_err(err)?)
+    };
+    let mut missing = 0;
+    for (i, (id, url)) in links.iter().enumerate() {
+        let _ = tauri::Emitter::emit(&app, "links-progress", format!("{}/{}", i + 1, links.len()));
+        let c = tools::monitor::check(url, &domain).await;
+        if !c.found {
+            missing += 1;
+        }
+        state.db.lock().save_link_check(*id, &c).map_err(err)?;
+    }
+    let _ = tauri::Emitter::emit(&app, "links-progress", String::new());
+    Ok(missing)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -160,7 +217,13 @@ pub fn run() {
             start_scan,
             cancel_scan,
             scan_running,
-            show_scanner
+            show_scanner,
+            keyword_research,
+            backlinks_query,
+            own_links_list,
+            own_links_add,
+            own_links_delete,
+            own_links_check
         ])
         .run(tauri::generate_context!())
         .expect("error while running SEO Suite");

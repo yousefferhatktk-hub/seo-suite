@@ -101,6 +101,7 @@ async function openProject(id) {
   const loc = [countryName(p.country), p.city].filter(Boolean).join(" / ");
   $("#projMeta").textContent = `${p.domain} · ${loc} · ${langName(p.language)} · ${p.engines.map((e) => ENGINE_NAMES[e]).join(", ")}`;
   await refreshTable();
+  if (window.onProjectOpened) window.onProjectOpened(p);
 }
 
 async function refreshTable() {

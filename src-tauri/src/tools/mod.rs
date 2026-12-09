@@ -1,0 +1,16 @@
+//! SEO tools beyond rank tracking: keyword research, backlink analysis and
+//! monitoring of the user's own backlinks.
+
+pub mod backlinks;
+pub mod dfs;
+pub mod keywords;
+pub mod monitor;
+pub mod suggest;
+
+pub fn http() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+        .build()
+        .expect("http client")
+}

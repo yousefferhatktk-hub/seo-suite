@@ -117,6 +117,21 @@ impl Db {
                 title TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_results_scan ON results(scan_id);
+            CREATE TABLE IF NOT EXISTS own_links (
+                id INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                source_url TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(project_id, source_url)
+            );
+            CREATE TABLE IF NOT EXISTS link_checks (
+                id INTEGER PRIMARY KEY,
+                link_id INTEGER NOT NULL REFERENCES own_links(id) ON DELETE CASCADE,
+                checked_at TEXT NOT NULL DEFAULT (datetime('now')),
+                data TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_link_checks ON link_checks(link_id, id);
             "#,
         )?;
         Ok(Self { conn })
@@ -305,6 +320,62 @@ impl Db {
         for (sid, at) in rows {
             let best = self.matches_in(sid, &project.domain, subdomains)?.first().map(|r| r.position);
             out.push(HistoryPoint { scanned_at: at, best });
+        }
+        Ok(out)
+    }
+
+    // ---------- own backlinks ----------
+
+    /// Adds linking page URLs (one per line). Returns how many were new.
+    pub fn add_own_links(&self, project_id: i64, text: &str) -> Result<usize> {
+        let mut n = 0;
+        for line in text.lines().map(|l| l.trim()).filter(|l| l.starts_with("http")) {
+            n += self.conn.execute(
+                "INSERT OR IGNORE INTO own_links(project_id, source_url) VALUES (?1, ?2)",
+                params![project_id, line],
+            )?;
+        }
+        Ok(n)
+    }
+
+    pub fn delete_own_links(&self, ids: &[i64]) -> Result<()> {
+        for id in ids {
+            self.conn.execute("DELETE FROM own_links WHERE id=?1", params![id])?;
+        }
+        Ok(())
+    }
+
+    pub fn own_link_ids(&self, project_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare("SELECT id, source_url FROM own_links WHERE project_id=?1 ORDER BY id")?;
+        let rows = st.query_map(params![project_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn save_link_check(&self, link_id: i64, check: &crate::tools::monitor::LinkCheck) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO link_checks(link_id, data) VALUES (?1, ?2)",
+            params![link_id, serde_json::to_string(check)?],
+        )?;
+        Ok(())
+    }
+
+    /// Each own link with its latest check and whether it changed since the one before.
+    pub fn own_links(&self, project_id: i64) -> Result<Vec<serde_json::Value>> {
+        let mut out = vec![];
+        for (id, url) in self.own_link_ids(project_id)? {
+            let mut st = self.conn.prepare("SELECT checked_at, data FROM link_checks WHERE link_id=?1 ORDER BY id DESC LIMIT 2")?;
+            let checks: Vec<(String, String)> = st.query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+            let parse = |s: &String| serde_json::from_str::<serde_json::Value>(s).unwrap_or_default();
+            let last = checks.first().map(|c| parse(&c.1));
+            let prev = checks.get(1).map(|c| parse(&c.1));
+            let lost = matches!((&last, &prev), (Some(l), Some(p)) if p["found"] == true && l["found"] == false);
+            out.push(serde_json::json!({
+                "id": id,
+                "source_url": url,
+                "checked_at": checks.first().map(|c| c.0.clone()),
+                "last": last,
+                "lost_since_previous": lost,
+            }));
         }
         Ok(out)
     }
