@@ -1,6 +1,7 @@
 // UI strings: Turkish, English, Russian.
 window.I18N = {
   tr: {
+    updateAvailable: "Yeni sürüm var:", updateNow: "Güncelle", updating: "İndiriliyor, kurulum açılacak…",
     tabAudit: "Site denetimi", auditIntro: "Siteyi baştan sona tarar: kırık linkler, eksik başlık/açıklama, H1, yavaş sayfalar, noindex, kopya içerik. Ücretsiz.",
     runAudit: "Denetle", healthScore: "Sağlık puanı", pagesCrawled: "Taranan sayfa", errorsN: "Hata", warningsN: "Uyarı", noticesN: "Bilgi", issue: "Sorun", detail: "Detay", count: "Adet",
     noAudit: "Henüz denetim yok.", truncatedNote: "Sayfa sınırına ulaşıldı; ayarlardan artırabilirsin.", exported: "Kaydedildi: {p}",
@@ -49,6 +50,7 @@ window.I18N = {
     selectFirst: "Önce tablodan kelime seç.", needTwo: "Grafik için en az 2 tarama gerekli.", rescan: "Bu kelimeyi tara",
   },
   en: {
+    updateAvailable: "Update available:", updateNow: "Update", updating: "Downloading, the installer will open…",
     tabAudit: "Site audit", auditIntro: "Crawls the whole site: broken links, missing titles/descriptions, H1, slow pages, noindex, duplicates. Free.",
     runAudit: "Run audit", healthScore: "Health score", pagesCrawled: "Pages crawled", errorsN: "Errors", warningsN: "Warnings", noticesN: "Notices", issue: "Issue", detail: "Detail", count: "Count",
     noAudit: "No audit yet.", truncatedNote: "Page limit reached; raise it in Settings.", exported: "Saved: {p}",
@@ -97,6 +99,7 @@ window.I18N = {
     selectFirst: "Select keywords in the table first.", needTwo: "At least 2 scans are needed for a chart.", rescan: "Scan this keyword",
   },
   ru: {
+    updateAvailable: "Доступно обновление:", updateNow: "Обновить", updating: "Загрузка, откроется установщик…",
     tabAudit: "Аудит сайта", auditIntro: "Обходит весь сайт: битые ссылки, title/description, H1, медленные страницы, noindex, дубли. Бесплатно.",
     runAudit: "Запустить аудит", healthScore: "Оценка", pagesCrawled: "Страниц", errorsN: "Ошибки", warningsN: "Предупреждения", noticesN: "Заметки", issue: "Проблема", detail: "Детали", count: "Кол-во",
     noAudit: "Аудита ещё не было.", truncatedNote: "Достигнут лимит страниц; увеличьте в настройках.", exported: "Сохранено: {p}",

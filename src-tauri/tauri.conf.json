@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SEO Suite",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.seosuite.desktop",
   "build": {
     "frontendDist": "../ui"
@@ -24,7 +24,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "SEO Suite",
     "shortDescription": "Google, Bing, Yandex rank tracker",
     "icon": [
@@ -36,7 +38,11 @@
     ],
     "windows": {
       "nsis": {
-        "languages": ["Turkish", "English", "Russian"],
+        "languages": [
+          "Turkish",
+          "English",
+          "Russian"
+        ],
         "displayLanguageSelector": true,
         "installMode": "currentUser"
       }

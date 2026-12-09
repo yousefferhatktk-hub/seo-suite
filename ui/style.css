@@ -135,3 +135,8 @@ details.issue.error .dot { background: var(--danger); }
 details.issue.warning .dot { background: var(--warn); }
 details.issue table { border-top: 1px solid var(--border); }
 details.issue a { color: var(--primary); word-break: break-all; }
+
+.update { background: #1e3a8a; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.ver { text-align: center; font-size: 11px; color: #64748b; margin-top: 6px; }
+.side-bottom { display: flex; flex-direction: column; }
+#projectView[data-tab]:not([data-tab="rank"]) #addKwBtn, #projectView[data-tab]:not([data-tab="rank"]) #scanBtn { display: none; }

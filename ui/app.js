@@ -531,6 +531,24 @@ async function init() {
   );
 
   if (await invoke("scan_running")) setScanning(true);
+  $("#appVer").textContent = "v" + (await invoke("app_version"));
+  invoke("check_update")
+    .then((u) => {
+      if (!u) return;
+      $("#updateVer").textContent = "v" + u.version;
+      $("#updateBox").hidden = false;
+      $("#updateBtn").onclick = async () => {
+        $("#updateBtn").disabled = true;
+        toast(t("updating"), 0);
+        try {
+          await invoke("install_update", { url: u.url });
+        } catch (e) {
+          $("#updateBtn").disabled = false;
+          toast(t("error") + ": " + e, 8000);
+        }
+      };
+    })
+    .catch(() => {});
   await loadProjects();
 }
 

@@ -7,6 +7,7 @@
   function showTab(name) {
     document.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.id !== "tab-" + name));
+    $("#projectView").dataset.tab = name;
     if (name === "links") loadLinks();
     if (window.onTabShown) window.onTabShown(name);
   }

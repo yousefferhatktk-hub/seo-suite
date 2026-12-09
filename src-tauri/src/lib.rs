@@ -9,6 +9,7 @@ mod scan;
 mod scheduler;
 mod settings;
 mod tools;
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -269,6 +270,21 @@ fn run_schedule_now(app: AppHandle) {
     tauri::async_runtime::spawn(async move { scheduler::run_all(&app).await });
 }
 
+#[tauri::command]
+async fn check_update(app: AppHandle) -> CmdResult<Option<updater::UpdateInfo>> {
+    updater::check(&app.package_info().version.to_string()).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, url: String) -> CmdResult<()> {
+    updater::install(&app, &url).await
+}
+
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -365,7 +381,10 @@ pub fn run() {
             export_rankings,
             export_audit,
             test_notification,
-            run_schedule_now
+            run_schedule_now,
+            check_update,
+            install_update,
+            app_version
         ])
         .run(tauri::generate_context!())
         .expect("error while running SEO Suite");
