@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SEO Suite</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand">SEO Suite</div>
+    <div class="side-title" data-i18n="projects"></div>
+    <ul id="projectList"></ul>
+    <button id="newProjectBtn" class="btn primary block" data-i18n="newProject"></button>
+    <div class="side-bottom">
+      <button id="settingsBtn" class="btn ghost block" data-i18n="settings"></button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <section id="empty" class="empty">
+      <h1 data-i18n="welcomeTitle"></h1>
+      <p data-i18n="welcomeText"></p>
+      <button id="emptyNewBtn" class="btn primary" data-i18n="newProject"></button>
+    </section>
+
+    <section id="projectView" hidden>
+      <header class="proj-head">
+        <div>
+          <h1 id="projName"></h1>
+          <div id="projMeta" class="muted"></div>
+        </div>
+        <div class="actions">
+          <button id="addKwBtn" class="btn" data-i18n="addKeywords"></button>
+          <button id="scanBtn" class="btn primary" data-i18n="scanAll"></button>
+          <button id="cancelBtn" class="btn danger" data-i18n="stop" hidden></button>
+          <button id="editProjBtn" class="btn ghost" data-i18n="edit"></button>
+        </div>
+      </header>
+
+      <div id="progress" class="progress" hidden>
+        <div class="bar"><div id="progressFill"></div></div>
+        <div id="progressText" class="muted"></div>
+      </div>
+
+      <div class="toolbar">
+        <input id="filter" type="search" data-i18n-ph="filterKeywords" />
+        <label class="chk"><input type="checkbox" id="showComp" /> <span data-i18n="showCompetitors"></span></label>
+        <span class="spacer"></span>
+        <button id="scanSelBtn" class="btn small" data-i18n="scanSelected"></button>
+        <button id="delSelBtn" class="btn small danger-ghost" data-i18n="deleteSelected"></button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="kwTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <div id="noKeywords" class="empty small" hidden data-i18n="noKeywords"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" hidden></div>
+
+  <!-- Project modal -->
+  <dialog id="projectDlg">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="project"></h2>
+      <label><span data-i18n="projectName"></span><input id="pName" required /></label>
+      <label><span data-i18n="siteDomain"></span><input id="pDomain" placeholder="www.asdsad.com" required /></label>
+      <label><span data-i18n="competitors"></span><textarea id="pComp" rows="3" data-i18n-ph="onePerLine"></textarea></label>
+      <div class="grid2">
+        <label><span data-i18n="country"></span><select id="pCountry"></select></label>
+        <label><span data-i18n="language"></span><select id="pLang"></select></label>
+      </div>
+      <label><span data-i18n="city"></span><select id="pCity"></select></label>
+      <div id="customCity" class="grid2" hidden>
+        <label><span data-i18n="googleLocation"></span><input id="pGoogleLoc" placeholder="Istanbul,Istanbul,Turkey" /></label>
+        <label><span data-i18n="yandexRegion"></span><input id="pYandexLr" type="number" placeholder="11508" /></label>
+      </div>
+      <div class="engines">
+        <span data-i18n="engines"></span>
+        <label class="chk"><input type="checkbox" value="google" checked /> Google</label>
+        <label class="chk"><input type="checkbox" value="bing" checked /> Bing</label>
+        <label class="chk"><input type="checkbox" value="yandex" checked /> Yandex</label>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" id="delProjBtn" class="btn danger-ghost" data-i18n="deleteProject"></button>
+        <span class="spacer"></span>
+        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button id="saveProjBtn" value="save" class="btn primary" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Keywords modal -->
+  <dialog id="kwDlg">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="addKeywords"></h2>
+      <textarea id="kwText" rows="12" data-i18n-ph="keywordsPh"></textarea>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button id="saveKwBtn" value="save" class="btn primary" data-i18n="add"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Detail modal -->
+  <dialog id="detailDlg" class="wide">
+    <div class="dlg">
+      <div class="dlg-head">
+        <h2 id="detailTitle"></h2>
+        <button id="detailClose" class="btn ghost">✕</button>
+      </div>
+      <div id="detailTabs" class="tabs"></div>
+      <div id="detailBody"></div>
+    </div>
+  </dialog>
+
+  <!-- Settings modal -->
+  <dialog id="settingsDlg" class="wide">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="settings"></h2>
+      <div class="grid2">
+        <label><span data-i18n="uiLanguage"></span>
+          <select id="sUiLang"><option value="tr">Türkçe</option><option value="en">English</option><option value="ru">Русский</option></select>
+        </label>
+        <label><span data-i18n="scanMethod"></span>
+          <select id="sMethod">
+            <option value="browser" data-i18n="methodBrowser"></option>
+            <option value="api" data-i18n="methodApi"></option>
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>DataForSEO (Google, Bing)</legend>
+        <div class="grid2">
+          <label><span data-i18n="login"></span><input id="sDfsLogin" autocomplete="off" /></label>
+          <label><span data-i18n="password"></span><input id="sDfsPass" type="password" autocomplete="off" /></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Yandex Search API (Yandex Cloud)</legend>
+        <div class="grid2">
+          <label><span>API key</span><input id="sYKey" type="password" autocomplete="off" /></label>
+          <label><span>Folder ID</span><input id="sYFolder" autocomplete="off" /></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="browserMode"></legend>
+        <label><span data-i18n="proxies"></span><textarea id="sProxies" rows="4" placeholder="http://1.2.3.4:8080&#10;socks5://5.6.7.8:1080"></textarea></label>
+        <div class="grid3">
+          <label><span data-i18n="delayMin"></span><input id="sDelayMin" type="number" min="1" /></label>
+          <label><span data-i18n="delayMax"></span><input id="sDelayMax" type="number" min="1" /></label>
+          <label><span data-i18n="captchaWait"></span><input id="sCaptchaWait" type="number" min="1" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="sShowBrowser" /> <span data-i18n="showBrowser"></span></label>
+        <label class="chk"><input type="checkbox" id="sStopFound" /> <span data-i18n="stopWhenFound"></span></label>
+      </fieldset>
+      <label class="chk"><input type="checkbox" id="sSubdomains" /> <span data-i18n="includeSubdomains"></span></label>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button id="saveSettingsBtn" value="save" class="btn primary" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

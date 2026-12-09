@@ -1,0 +1,42 @@
+# SEO Suite
+
+Google, Bing ve Yandex için sıralama takip ve SEO aracı. Rust + Tauri ile yazılmış Windows programı.
+
+## Kurulum
+
+[Releases](../../releases) sayfasından en son `SEO Suite_x.y.z_x64-setup.exe` dosyasını indirip çalıştır.
+Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de (kurulum dosyası imzasız).
+
+## Kullanım
+
+1. **+ Yeni proje**: site adresi (ör. `www.asdsad.com`), rakip siteler, ülke, dil, şehir ve arama motorlarını seç.
+2. **Kelime ekle**: her satıra bir anahtar kelime.
+3. **Tümünü tara**: her kelime için Google, Bing ve Yandex'te ilk 100 sonuç taranır.
+   Tabloda en iyi sıra, sayfa numarası, önceki taramaya göre değişim (▲▼) ve sitenin birden fazla çıktığı yerler (+N) görünür.
+4. Bir satıra tıkla: sitenin tüm sıraları ve URL'leri, sıralama grafiği ve taranan tüm sonuçlar.
+
+## Tarama yöntemleri (Ayarlar)
+
+| Yöntem | Ücret | Not |
+|---|---|---|
+| Gömülü tarayıcı | Ücretsiz | Sayfalar gerçek tarayıcıyla açılır. Arama motoru CAPTCHA isterse pencere açılır, çözünce tarama devam eder. Proxy listesi girilirse önce proxy değiştirilir. |
+| API | Kullandıkça öde | Google ve Bing için [DataForSEO](https://dataforseo.com), Yandex için [Yandex Search API](https://yandex.cloud/en/docs/search-api). CAPTCHA yok, hızlı. |
+
+Proxy biçimi: `http://ip:port` veya `socks5://ip:port` (kullanıcı adı/şifreli proxy'ler tarayıcı modunda desteklenmez, IP yetkilendirmeli proxy kullan).
+
+## Konum
+
+- Google: şehir için `uule` parametresi (Google Ads konum adı, ör. `Istanbul,Istanbul,Turkey`).
+- Yandex: bölge kodu `lr` (ör. İstanbul 11508). Listede olmayan şehir için yandex.com.tr'de bölgeyi seçip adres çubuğundaki `lr=` değerini gir.
+- Bing şehir bazlı sonuç için URL parametresi sunmaz; ülke ve dil uygulanır.
+
+## Geliştirme
+
+```bash
+npm ci
+npx tauri dev        # geliştirme
+npx tauri build      # setup.exe (Windows)
+cd src-tauri && cargo test
+```
+
+Her `main` push'unda GitHub Actions Windows setup dosyasını üretir; `v*` etiketlerinde Releases sayfasına yükler.

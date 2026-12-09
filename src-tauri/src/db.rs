@@ -1,0 +1,360 @@
+//! SQLite storage: projects, keywords, scans and their raw results.
+
+use anyhow::Result;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+use crate::domain::{host_matches, normalize_domain};
+
+pub const ENGINES: [&str; 3] = ["google", "bing", "yandex"];
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Project {
+    #[serde(default)]
+    pub id: i64,
+    pub name: String,
+    pub domain: String,
+    #[serde(default)]
+    pub competitors: Vec<String>,
+    pub country: String,
+    pub language: String,
+    /// Display label of the city, empty for whole country.
+    #[serde(default)]
+    pub city: String,
+    /// Google / DataForSEO canonical location name for the city.
+    #[serde(default)]
+    pub google_location: String,
+    /// Yandex `lr` region id, overrides the country default when set.
+    #[serde(default)]
+    pub yandex_region: Option<u32>,
+    pub engines: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ResultRow {
+    pub position: i64,
+    pub page: i64,
+    pub url: String,
+    pub domain: String,
+    pub title: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct EngineCell {
+    pub scan_id: Option<i64>,
+    pub scanned_at: Option<String>,
+    pub status: Option<String>,
+    pub error: Option<String>,
+    /// All positions of the tracked domain in this scan.
+    pub matches: Vec<ResultRow>,
+    /// Best position in the previous successful scan (None = not in top 100 / no scan).
+    pub previous_best: Option<i64>,
+    pub had_previous: bool,
+    /// Best position per competitor domain.
+    pub competitors: Vec<(String, Option<i64>)>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct KeywordRow {
+    pub id: i64,
+    pub keyword: String,
+    pub engines: Vec<(String, EngineCell)>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct HistoryPoint {
+    pub scanned_at: String,
+    pub best: Option<i64>,
+}
+
+pub struct Db {
+    conn: Connection,
+}
+
+pub struct NewResult {
+    pub position: i64,
+    pub page: i64,
+    pub url: String,
+    pub title: String,
+}
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(
+            r#"
+            PRAGMA journal_mode=WAL;
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE IF NOT EXISTS projects (
+                id INTEGER PRIMARY KEY,
+                data TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS keywords (
+                id INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                keyword TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(project_id, keyword)
+            );
+            CREATE TABLE IF NOT EXISTS scans (
+                id INTEGER PRIMARY KEY,
+                keyword_id INTEGER NOT NULL REFERENCES keywords(id) ON DELETE CASCADE,
+                engine TEXT NOT NULL,
+                method TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error TEXT,
+                scanned_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_scans_kw ON scans(keyword_id, engine, id);
+            CREATE TABLE IF NOT EXISTS results (
+                scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                page INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_results_scan ON results(scan_id);
+            "#,
+        )?;
+        Ok(Self { conn })
+    }
+
+    // ---------- projects ----------
+
+    pub fn save_project(&self, mut p: Project) -> Result<Project> {
+        p.domain = normalize_domain(&p.domain);
+        p.competitors = p
+            .competitors
+            .iter()
+            .map(|c| normalize_domain(c))
+            .filter(|c| !c.is_empty())
+            .collect();
+        if p.id == 0 {
+            self.conn.execute("INSERT INTO projects(data) VALUES (?1)", params![serde_json::to_string(&p)?])?;
+            p.id = self.conn.last_insert_rowid();
+        }
+        self.conn.execute(
+            "UPDATE projects SET data=?1 WHERE id=?2",
+            params![serde_json::to_string(&p)?, p.id],
+        )?;
+        Ok(p)
+    }
+
+    pub fn delete_project(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM projects WHERE id=?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn projects(&self) -> Result<Vec<Project>> {
+        let mut st = self.conn.prepare("SELECT id, data FROM projects ORDER BY id")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = vec![];
+        for row in rows {
+            let (id, data) = row?;
+            if let Ok(mut p) = serde_json::from_str::<Project>(&data) {
+                p.id = id;
+                out.push(p);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn project(&self, id: i64) -> Result<Project> {
+        let data: String = self.conn.query_row("SELECT data FROM projects WHERE id=?1", params![id], |r| r.get(0))?;
+        let mut p: Project = serde_json::from_str(&data)?;
+        p.id = id;
+        Ok(p)
+    }
+
+    // ---------- keywords ----------
+
+    /// Adds keywords (one per line), skipping blanks and duplicates. Returns how many were new.
+    pub fn add_keywords(&self, project_id: i64, text: &str) -> Result<usize> {
+        let mut n = 0;
+        for kw in text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()) {
+            n += self.conn.execute(
+                "INSERT OR IGNORE INTO keywords(project_id, keyword) VALUES (?1, ?2)",
+                params![project_id, kw],
+            )?;
+        }
+        Ok(n)
+    }
+
+    pub fn delete_keywords(&self, ids: &[i64]) -> Result<()> {
+        for id in ids {
+            self.conn.execute("DELETE FROM keywords WHERE id=?1", params![id])?;
+        }
+        Ok(())
+    }
+
+    pub fn keywords(&self, project_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare("SELECT id, keyword FROM keywords WHERE project_id=?1 ORDER BY id")?;
+        let rows = st.query_map(params![project_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    // ---------- scans ----------
+
+    pub fn save_scan(
+        &self,
+        keyword_id: i64,
+        engine: &str,
+        method: &str,
+        outcome: std::result::Result<&[NewResult], &str>,
+    ) -> Result<i64> {
+        let (status, error) = match &outcome {
+            Ok(_) => ("ok", None),
+            Err(e) => ("error", Some(e.to_string())),
+        };
+        self.conn.execute(
+            "INSERT INTO scans(keyword_id, engine, method, status, error) VALUES (?1,?2,?3,?4,?5)",
+            params![keyword_id, engine, method, status, error],
+        )?;
+        let scan_id = self.conn.last_insert_rowid();
+        if let Ok(results) = outcome {
+            let tx = self.conn.unchecked_transaction()?;
+            {
+                let mut st = tx.prepare(
+                    "INSERT INTO results(scan_id, position, page, url, domain, title) VALUES (?1,?2,?3,?4,?5,?6)",
+                )?;
+                for r in results {
+                    st.execute(params![
+                        scan_id,
+                        r.position,
+                        r.page,
+                        r.url,
+                        crate::domain::host_of(&r.url),
+                        r.title
+                    ])?;
+                }
+            }
+            tx.commit()?;
+        }
+        Ok(scan_id)
+    }
+
+    pub fn scan_results(&self, scan_id: i64) -> Result<Vec<ResultRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT position, page, url, domain, title FROM results WHERE scan_id=?1 ORDER BY position",
+        )?;
+        let rows = st.query_map(params![scan_id], |r| {
+            Ok(ResultRow { position: r.get(0)?, page: r.get(1)?, url: r.get(2)?, domain: r.get(3)?, title: r.get(4)? })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    fn matches_in(&self, scan_id: i64, domain: &str, subdomains: bool) -> Result<Vec<ResultRow>> {
+        Ok(self
+            .scan_results(scan_id)?
+            .into_iter()
+            .filter(|r| if subdomains { host_matches(&r.domain, domain) } else { r.domain == domain })
+            .collect())
+    }
+
+    fn last_scans(&self, keyword_id: i64, engine: &str, limit: usize) -> Result<Vec<(i64, String, String, Option<String>)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, scanned_at, status, error FROM scans WHERE keyword_id=?1 AND engine=?2 ORDER BY id DESC LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![keyword_id, engine, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Table data for a project: each keyword with the latest result per engine.
+    pub fn overview(&self, project: &Project, subdomains: bool) -> Result<Vec<KeywordRow>> {
+        let mut out = vec![];
+        for (kid, kw) in self.keywords(project.id)? {
+            let mut engines = vec![];
+            for engine in ENGINES {
+                let mut cell = EngineCell::default();
+                let scans = self.last_scans(kid, engine, 20)?;
+                if let Some((sid, at, status, error)) = scans.first().cloned() {
+                    cell.scan_id = Some(sid);
+                    cell.scanned_at = Some(at);
+                    cell.status = Some(status.clone());
+                    cell.error = error;
+                    if status == "ok" {
+                        cell.matches = self.matches_in(sid, &project.domain, subdomains)?;
+                        for c in &project.competitors {
+                            let best = self.matches_in(sid, c, subdomains)?.first().map(|r| r.position);
+                            cell.competitors.push((c.clone(), best));
+                        }
+                    }
+                    if let Some((psid, ..)) = scans.iter().skip(1).find(|s| s.2 == "ok") {
+                        cell.had_previous = true;
+                        cell.previous_best = self.matches_in(*psid, &project.domain, subdomains)?.first().map(|r| r.position);
+                    }
+                }
+                engines.push((engine.to_string(), cell));
+            }
+            out.push(KeywordRow { id: kid, keyword: kw, engines });
+        }
+        Ok(out)
+    }
+
+    pub fn history(&self, project: &Project, keyword_id: i64, engine: &str, subdomains: bool) -> Result<Vec<HistoryPoint>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, scanned_at FROM scans WHERE keyword_id=?1 AND engine=?2 AND status='ok' ORDER BY id",
+        )?;
+        let rows: Vec<(i64, String)> = st
+            .query_map(params![keyword_id, engine], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let mut out = vec![];
+        for (sid, at) in rows {
+            let best = self.matches_in(sid, &project.domain, subdomains)?.first().map(|r| r.position);
+            out.push(HistoryPoint { scanned_at: at, best });
+        }
+        Ok(out)
+    }
+
+    pub fn keyword_text(&self, keyword_id: i64) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT keyword FROM keywords WHERE id=?1", params![keyword_id], |r| r.get(0))
+            .optional()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overview_with_change() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let p = db
+            .save_project(Project {
+                id: 0,
+                name: "t".into(),
+                domain: "https://www.asdsad.com".into(),
+                competitors: vec!["rakip.com".into()],
+                country: "TR".into(),
+                language: "tr".into(),
+                city: String::new(),
+                google_location: String::new(),
+                yandex_region: None,
+                engines: vec!["google".into()],
+            })
+            .unwrap();
+        assert_eq!(p.domain, "asdsad.com");
+        assert_eq!(db.add_keywords(p.id, "a\n\nb\na").unwrap(), 2);
+        let kid = db.keywords(p.id).unwrap()[0].0;
+        let r = |pos, u: &str| NewResult { position: pos, page: (pos - 1) / 10 + 1, url: u.into(), title: String::new() };
+        db.save_scan(kid, "google", "browser", Ok(&[r(8, "https://asdsad.com/")])).unwrap();
+        db.save_scan(
+            kid,
+            "google",
+            "browser",
+            Ok(&[r(1, "https://rakip.com/"), r(3, "https://www.asdsad.com/x"), r(17, "https://blog.asdsad.com/y")]),
+        )
+        .unwrap();
+        let ov = db.overview(&p, true).unwrap();
+        let cell = &ov[0].engines[0].1;
+        assert_eq!(cell.matches.iter().map(|m| m.position).collect::<Vec<_>>(), vec![3, 17]);
+        assert_eq!(cell.previous_best, Some(8));
+        assert_eq!(cell.competitors[0].1, Some(1));
+        assert_eq!(db.history(&p, kid, "google", true).unwrap().len(), 2);
+    }
+}
