@@ -20,6 +20,8 @@ Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalış
 | Sekme | Ne yapar | Ücret |
 |---|---|---|
 | Sıralama | Google, Bing, Yandex ilk 100 veya ilk 200 (Ayarlar); çoklu şehir (proje ayarında ek şehirler, her biri ayrı taranır; şehir seçici ve "Şehirleri karşılaştır" tablosu); "Sayfalar" görünümü: siteyi tarar, her iç sayfanın hangi kelimede kaçıncı olduğunu gösterir, takipte olmayan sayfalar için başlık/H1'den kelime önerip tek tıkla takibe ekler, iç linki olmayan ama sıralamada çıkan sayfaları işaretler; tüm sıralar, rakipler, ▲▼ değişim, grafik, Excel/PDF rapor | Ücretsiz (tarayıcı) veya API |
+| Rakipler | Son taramaya göre görünürlük payı (sıraya göre tahmini tıklama payı), rakibin ilk 10'da olup senin olmadığın kelimeler, kanibalizasyon (aynı kelimede birden fazla kendi sayfan) | Ücretsiz (önce tara) |
+| Teknik araçlar | Yönlendirme zinciri (sitenin http/https, www'li/www'siz 4 hali tek adrese gidiyor mu), robots.txt test (Googlebot/Bingbot için yol açık mı, sitemap var mı), Google sonuç önizlemesi (başlık/açıklama piksel genişliği) | Ücretsiz |
 | Kelime araştırma | Google/Bing/Yandex otomatik tamamlama + harf genişletme; isteğe bağlı Google Ads hacim/CPC/rekabet, zorluk (DataForSEO) ve Yandex Wordstat | Öneriler ücretsiz, metrikler ücretli |
 | Backlink analizi | Özet, backlink listesi (canlı/yeni/kaybedilen), referans domainler, anchor metinleri, rakiplerde olup sende olmayan link fırsatları | DataForSEO |
 | Backlinklerim | Aldığın linkleri girersin; sayfa hâlâ link veriyor mu, dofollow mu kontrol eder | Ücretsiz |

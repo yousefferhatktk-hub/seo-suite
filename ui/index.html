@@ -8,10 +8,26 @@
 </head>
 <body>
   <aside id="sidebar">
-    <div class="brand">SEO Suite</div>
-    <div class="side-title" data-i18n="projects"></div>
+    <div class="brand"><span class="logo">S</span> SEO Suite</div>
+    <div class="side-title"><span data-i18n="projects"></span><button id="newProjectBtn" class="iconbtn" title="+" data-i18n-title="newProject">+</button></div>
     <ul id="projectList"></ul>
-    <button id="newProjectBtn" class="btn primary block" data-i18n="newProject"></button>
+    <nav class="ptabs side-nav" id="sideNav">
+      <div class="nav-h" data-i18n="navTrack"></div>
+      <button data-tab="rank" class="active"><i>▤</i><span data-i18n="tabRank"></span></button>
+      <button data-tab="comp"><i>⇄</i><span data-i18n="tabComp"></span></button>
+      <div class="nav-h" data-i18n="navContent"></div>
+      <button data-tab="kw"><i>⌕</i><span data-i18n="tabKw"></span></button>
+      <button data-tab="onpage"><i>¶</i><span data-i18n="tabOnpage"></span></button>
+      <div class="nav-h" data-i18n="navTech"></div>
+      <button data-tab="audit"><i>✓</i><span data-i18n="tabAudit"></span></button>
+      <button data-tab="tech"><i>⚙</i><span data-i18n="tabTech"></span></button>
+      <button data-tab="boost"><i>⏱</i><span data-i18n="tabBoost"></span></button>
+      <button data-tab="index"><i>G</i><span data-i18n="tabIndex"></span></button>
+      <div class="nav-h" data-i18n="navLinks"></div>
+      <button data-tab="bl"><i>↗</i><span data-i18n="tabBl"></span></button>
+      <button data-tab="links"><i>⛓</i><span data-i18n="tabLinks"></span></button>
+      <button data-tab="prospects"><i>✉</i><span data-i18n="tabProspects"></span></button>
+    </nav>
     <div class="side-bottom">
       <div id="updateBox" class="update" hidden>
         <div><b data-i18n="updateAvailable"></b> <span id="updateVer"></span></div>
@@ -43,17 +59,7 @@
         </div>
       </header>
 
-      <nav class="ptabs">
-        <button data-tab="rank" class="active" data-i18n="tabRank"></button>
-        <button data-tab="kw" data-i18n="tabKw"></button>
-        <button data-tab="bl" data-i18n="tabBl"></button>
-        <button data-tab="links" data-i18n="tabLinks"></button>
-        <button data-tab="onpage" data-i18n="tabOnpage"></button>
-        <button data-tab="prospects" data-i18n="tabProspects"></button>
-        <button data-tab="audit" data-i18n="tabAudit"></button>
-        <button data-tab="index" data-i18n="tabIndex"></button>
-        <button data-tab="boost" data-i18n="tabBoost"></button>
-      </nav>
+      <div id="tabTitle" class="tab-title"></div>
 
       <div id="tab-rank" class="tabpane">
       <div id="progress" class="progress" hidden>
@@ -61,6 +67,7 @@
         <div id="progressText" class="muted"></div>
       </div>
 
+      <div id="rankSummary" class="summary"></div>
       <div class="seg" id="rankViewSeg">
         <button data-view="kw" class="active" data-i18n="viewKeywords"></button>
         <button data-view="pages" data-i18n="viewPages"></button>
@@ -330,6 +337,49 @@
           <pre id="scOut" class="code"></pre>
         </div>
       </div>
+
+      <!-- Competitors -->
+      <div id="tab-comp" class="tabpane" hidden>
+        <div class="toolbar">
+          <select id="compEngine"></select>
+          <span class="muted small" data-i18n="compIntro"></span>
+        </div>
+        <div id="compSov" class="card"></div>
+        <div class="grid2 top">
+          <div class="card"><h3 data-i18n="compGap"></h3><div class="muted small" data-i18n="compGapHint"></div><div id="compGapList"></div></div>
+          <div class="card"><h3 data-i18n="cannibal"></h3><div class="muted small" data-i18n="cannibalHint"></div><div id="cannibalList"></div></div>
+        </div>
+      </div>
+
+      <!-- Technical tools -->
+      <div id="tab-tech" class="tabpane" hidden>
+        <div class="card">
+          <h3 data-i18n="rdTitle"></h3>
+          <div class="muted small" data-i18n="rdIntro"></div>
+          <textarea id="rdUrls" rows="3" data-i18n-ph="rdPh"></textarea>
+          <div class="row"><button id="rdRun" class="btn primary" data-i18n="rdRun"></button><span id="rdStatus" class="muted small"></span></div>
+          <div id="rdResult"></div>
+        </div>
+        <div class="card">
+          <h3>robots.txt</h3>
+          <div class="muted small" data-i18n="rbIntro"></div>
+          <textarea id="rbPaths" rows="3" placeholder="/&#10;/admin/&#10;/urun/ornek?renk=kirmizi"></textarea>
+          <details><summary class="small" data-i18n="rbEdit"></summary><textarea id="rbContent" rows="8" spellcheck="false" class="mono"></textarea></details>
+          <div class="row"><button id="rbRun" class="btn primary" data-i18n="rbRun"></button><span id="rbStatus" class="muted small"></span></div>
+          <div id="rbResult"></div>
+        </div>
+        <div class="card">
+          <h3 data-i18n="spTitle"></h3>
+          <div class="muted small" data-i18n="spIntro"></div>
+          <div class="grid2">
+            <label class="fld"><span data-i18n="opTitle"></span><input id="spTitle" /></label>
+            <label class="fld"><span>URL</span><input id="spUrl" /></label>
+          </div>
+          <label class="fld"><span data-i18n="opDesc"></span><textarea id="spDesc" rows="2"></textarea></label>
+          <div class="row small"><span id="spTitleLen"></span><span id="spDescLen"></span></div>
+          <div class="serp-prev"><div class="sp-url" id="spPrevUrl"></div><div class="sp-title" id="spPrevTitle"></div><div class="sp-desc" id="spPrevDesc"></div></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -492,5 +542,6 @@
   <script src="optimize.js"></script>
   <script src="boost.js"></script>
   <script src="pages.js"></script>
+  <script src="insights.js"></script>
 </body>
 </html>

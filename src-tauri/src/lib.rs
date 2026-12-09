@@ -642,6 +642,62 @@ async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i
     Ok(tools::pages::build(&pages, &rows, &p.name))
 }
 
+// ---------- technical tools ----------
+
+#[tauri::command]
+async fn redirect_check(state: State<'_, AppState>, project_id: i64, urls: Vec<String>) -> CmdResult<Vec<tools::tech::Chain>> {
+    let list: Vec<String> = urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
+    let list = if list.is_empty() {
+        let d = state.db.lock().project(project_id).map_err(err)?.domain;
+        tools::tech::variants(&d)
+    } else {
+        list.into_iter().map(|u| if u.contains("://") { u } else { format!("https://{u}") }).take(50).collect()
+    };
+    let mut set = tokio::task::JoinSet::new();
+    for (i, u) in list.into_iter().enumerate() {
+        set.spawn(async move { (i, tools::tech::chain(&u).await) });
+    }
+    let mut out = vec![];
+    while let Some(Ok(x)) = set.join_next().await {
+        out.push(x);
+    }
+    out.sort_by_key(|(i, _)| *i);
+    Ok(out.into_iter().map(|(_, c)| c).collect())
+}
+
+#[derive(Serialize)]
+struct RobotsResult {
+    robots_url: String,
+    found: bool,
+    content: String,
+    sitemaps: Vec<String>,
+    checks: Vec<(String, String, tools::tech::RobotsVerdict)>,
+}
+
+#[tauri::command]
+async fn robots_test(state: State<'_, AppState>, project_id: i64, paths: Vec<String>, content: Option<String>) -> CmdResult<RobotsResult> {
+    let d = state.db.lock().project(project_id).map_err(err)?.domain;
+    let robots_url = format!("{}robots.txt", tools::indexnow::site_root(&d));
+    let (found, text) = match content.filter(|c| !c.trim().is_empty()) {
+        Some(c) => (true, c),
+        None => match tools::http().get(&robots_url).send().await {
+            Ok(r) if r.status().is_success() => (true, r.text().await.unwrap_or_default()),
+            _ => (false, String::new()),
+        },
+    };
+    let mut checks = vec![];
+    for p in paths.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).take(100) {
+        let path = match url::Url::parse(p) {
+            Ok(u) => format!("{}{}", u.path(), u.query().map(|q| format!("?{q}")).unwrap_or_default()),
+            Err(_) => if p.starts_with('/') { p.to_string() } else { format!("/{p}") },
+        };
+        for agent in ["Googlebot", "Bingbot", "YandexBot"] {
+            checks.push((p.to_string(), agent.to_string(), tools::tech::check(&text, agent, &path)));
+        }
+    }
+    Ok(RobotsResult { robots_url, found, sitemaps: tools::tech::sitemaps(&text), content: text, checks })
+}
+
 // ---------- exports ----------
 
 #[tauri::command]
@@ -821,6 +877,8 @@ pub fn run() {
             internal_links,
             page_rankings,
             scan_features,
+            redirect_check,
+            robots_test,
             export_rankings,
             export_audit,
             test_notification,

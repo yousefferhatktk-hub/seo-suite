@@ -8,6 +8,8 @@
     document.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.id !== "tab-" + name));
     $("#projectView").dataset.tab = name;
+    const b = document.querySelector(`.ptabs button[data-tab="${name}"] span`);
+    $("#tabTitle").textContent = b ? b.textContent : "";
     if (name === "links") loadLinks();
     if (window.onTabShown) window.onTabShown(name);
   }
