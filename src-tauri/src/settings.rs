@@ -65,6 +65,16 @@ pub struct Settings {
     pub gsc_service_account: String,
     /// Google API key for PageSpeed Insights (optional, free).
     pub pagespeed_api_key: String,
+
+    // ---- monitoring / site intelligence ----
+    /// Check the project sites every N minutes while the app runs (0 = off).
+    pub uptime_minutes: u64,
+    /// Daily site-intelligence refresh with alerts (SSL, blacklists, exposed files).
+    pub monitor_alerts: bool,
+    /// Date (YYYY-MM-DD) of the last daily intelligence refresh.
+    pub last_intel_run: String,
+    /// Claude API key for the AI review (optional).
+    pub anthropic_api_key: String,
 }
 
 impl Default for Settings {
@@ -104,6 +114,10 @@ impl Default for Settings {
             schedule_indexnow: false,
             gsc_service_account: String::new(),
             pagespeed_api_key: String::new(),
+            uptime_minutes: 5,
+            monitor_alerts: true,
+            last_intel_run: String::new(),
+            anthropic_api_key: String::new(),
         }
     }
 }

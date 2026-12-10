@@ -12,14 +12,17 @@
     <div class="side-title"><span data-i18n="projects"></span><button id="newProjectBtn" class="iconbtn" title="+" data-i18n-title="newProject">+</button></div>
     <ul id="projectList"></ul>
     <nav class="ptabs side-nav" id="sideNav">
+      <button data-tab="overview" class="active"><i>◧</i><span data-i18n="tabOverview"></span></button>
+      <button data-tab="plan"><i>☑</i><span data-i18n="tabPlan"></span><b id="planBadge" class="nav-badge" hidden></b></button>
       <div class="nav-h" data-i18n="navTrack"></div>
-      <button data-tab="rank" class="active"><i>▤</i><span data-i18n="tabRank"></span></button>
+      <button data-tab="rank"><i>▤</i><span data-i18n="tabRank"></span></button>
       <button data-tab="comp"><i>⇄</i><span data-i18n="tabComp"></span></button>
       <div class="nav-h" data-i18n="navContent"></div>
       <button data-tab="kw"><i>⌕</i><span data-i18n="tabKw"></span></button>
       <button data-tab="onpage"><i>¶</i><span data-i18n="tabOnpage"></span></button>
       <div class="nav-h" data-i18n="navTech"></div>
       <button data-tab="audit"><i>✓</i><span data-i18n="tabAudit"></span></button>
+      <button data-tab="intel"><i>◎</i><span data-i18n="tabIntel"></span></button>
       <button data-tab="tech"><i>⚙</i><span data-i18n="tabTech"></span></button>
       <button data-tab="boost"><i>⏱</i><span data-i18n="tabBoost"></span></button>
       <button data-tab="index"><i>G</i><span data-i18n="tabIndex"></span></button>
@@ -60,12 +63,77 @@
       </header>
 
       <div id="tabTitle" class="tab-title"></div>
-
-      <div id="tab-rank" class="tabpane">
       <div id="progress" class="progress" hidden>
         <div class="bar"><div id="progressFill"></div></div>
         <div id="progressText" class="muted"></div>
       </div>
+
+      <div id="tab-overview" class="tabpane">
+        <div class="ov-bar">
+          <div class="muted small" id="ovUpdated"></div>
+          <div class="actions">
+            <button id="ovRefresh" class="btn primary" data-i18n="ovCheckAll"></button>
+          </div>
+        </div>
+        <div id="ovKpis" class="kpis"></div>
+        <div class="grid-ov">
+          <div class="card">
+            <div class="card-h"><h3 data-i18n="ovTrend"></h3><div class="seg small" id="ovRange"><button data-d="30" class="active">30g</button><button data-d="90">90g</button><button data-d="0" data-i18n="all"></button></div></div>
+            <div id="ovChart" class="chart"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3 data-i18n="ovTasks"></h3><a href="#" id="ovAllTasks" class="small" data-i18n="ovSeeAll"></a></div>
+            <div id="ovTasks"></div>
+          </div>
+        </div>
+        <div class="grid2 top">
+          <div class="card"><h3 data-i18n="ovMovers"></h3><div id="ovMovers"></div></div>
+          <div class="card"><h3 data-i18n="ovOpps"></h3><div class="muted small" data-i18n="ovOppsHint"></div><div id="ovOpps"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3 data-i18n="upTitle"></h3><button id="upNow" class="btn small" data-i18n="upNow"></button></div>
+          <div id="ovUptime"></div>
+        </div>
+      </div>
+
+      <div id="tab-plan" class="tabpane" hidden>
+        <div class="card ai-card">
+          <div class="card-h"><h3 data-i18n="aiTitle"></h3><button id="aiRun" class="btn small primary" data-i18n="aiRun"></button></div>
+          <div class="muted small" data-i18n="aiIntro"></div>
+          <div id="aiOut" class="ai-out"></div>
+        </div>
+        <div class="plan-head">
+          <div class="seg" id="planFilter">
+            <button data-f="all" class="active" data-i18n="all"></button>
+            <button data-f="critical" data-i18n="prCritical"></button>
+            <button data-f="high" data-i18n="prHigh"></button>
+            <button data-f="normal" data-i18n="prNormal"></button>
+            <button data-f="done" data-i18n="planDone"></button>
+          </div>
+          <div class="plan-progress"><div class="bar"><div id="planFill"></div></div><span id="planCount" class="muted small"></span></div>
+          <div class="actions">
+            <button id="planRefresh" class="btn small" data-i18n="planRebuild"></button>
+            <button id="planExport" class="btn small" data-i18n="planExport"></button>
+          </div>
+        </div>
+        <div id="planList"></div>
+      </div>
+
+      <div id="tab-intel" class="tabpane" hidden>
+        <div class="ov-bar">
+          <div class="intel-pick">
+            <select id="inDomain"></select>
+            <input id="inCustom" data-i18n-ph="inCustomPh" />
+            <button id="inRun" class="btn primary" data-i18n="inRun"></button>
+            <button id="inCompare" class="btn" data-i18n="inCompare"></button>
+          </div>
+          <span id="inStatus" class="muted small"></span>
+        </div>
+        <div class="muted small" data-i18n="itIntro"></div>
+        <div id="inResult"></div>
+      </div>
+
+      <div id="tab-rank" class="tabpane" hidden>
 
       <div id="rankSummary" class="summary"></div>
       <div class="seg" id="rankViewSeg">
@@ -483,6 +551,15 @@
         <label><span data-i18n="psiKey"></span><input id="sPsiKey" type="password" autocomplete="off" /></label>
       </fieldset>
       <fieldset>
+        <legend data-i18n="monLegend"></legend>
+        <div class="grid2">
+          <label><span data-i18n="upMinutes"></span><input id="sUpMin" type="number" min="0" max="1440" /></label>
+          <label><span data-i18n="aiKey"></span><input id="sAiKey" type="password" autocomplete="off" placeholder="sk-ant-..." /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="sMonAlerts" /> <span data-i18n="monAlerts"></span></label>
+        <div class="muted small" data-i18n="aiKeyHelp"></div>
+      </fieldset>
+      <fieldset>
         <legend data-i18n="browserMode"></legend>
         <label><span data-i18n="proxies"></span><textarea id="sProxies" rows="4" placeholder="http://1.2.3.4:8080&#10;socks5://5.6.7.8:1080"></textarea></label>
         <div class="grid3">
@@ -543,5 +620,9 @@
   <script src="boost.js"></script>
   <script src="pages.js"></script>
   <script src="insights.js"></script>
+  <script src="i18n2.js"></script>
+  <script src="intel.js"></script>
+  <script src="plan.js"></script>
+  <script src="dashboard.js"></script>
 </body>
 </html>

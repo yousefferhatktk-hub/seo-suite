@@ -4,6 +4,7 @@ mod db;
 mod domain;
 mod export;
 mod locations;
+mod monitor;
 mod notify;
 mod scan;
 mod scheduler;
@@ -44,6 +45,11 @@ fn save_settings(state: State<AppState>, settings: Settings) -> CmdResult<()> {
     let mut s = settings;
     if s.indexnow_key.trim().is_empty() {
         s.indexnow_key = state.settings.lock().indexnow_key.clone();
+    }
+    {
+        let cur = state.settings.lock();
+        s.last_scheduled_run = cur.last_scheduled_run.clone();
+        s.last_intel_run = cur.last_intel_run.clone();
     }
     s.proxies = s.proxies.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
     s.save(&state.settings_path).map_err(err)?;
@@ -644,6 +650,135 @@ async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i
 
 // ---------- technical tools ----------
 
+// ---------- site intelligence, monitoring, dashboard, AI ----------
+
+#[tauri::command]
+async fn intel_scan(state: State<'_, AppState>, project_id: i64, domain: Option<String>) -> CmdResult<tools::intel::Intel> {
+    let own_domain = state.db.lock().project(project_id).map_err(err)?.domain;
+    let target = domain
+        .map(|d| crate::domain::normalize_domain(&d))
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| own_domain.clone());
+    let own = target == own_domain;
+    let key = state.settings.lock().pagespeed_api_key.clone();
+    let it = tools::intel::run(&target, tools::intel::Options { own, google_key: key }).await;
+    state.db.lock().save_intel(&it).map_err(err)?;
+    Ok(it)
+}
+
+#[tauri::command]
+fn intel_last(state: State<AppState>, domain: String) -> CmdResult<Option<tools::intel::Intel>> {
+    state.db.lock().last_intel(&crate::domain::normalize_domain(&domain)).map_err(err)
+}
+
+#[tauri::command]
+fn intel_history(state: State<AppState>, domain: String) -> CmdResult<Vec<(String, i64)>> {
+    state.db.lock().intel_scores(&crate::domain::normalize_domain(&domain)).map_err(err)
+}
+
+#[derive(Serialize)]
+struct UptimeStats {
+    enabled: bool,
+    minutes: u64,
+    /// (ts, ok, ms, status) for the last 24 hours
+    points: Vec<(i64, bool, i64, i64)>,
+    up_24h: Option<f64>,
+    up_7d: Option<f64>,
+    avg_ms: Option<f64>,
+}
+
+#[tauri::command]
+fn uptime_stats(state: State<AppState>, project_id: i64) -> CmdResult<UptimeStats> {
+    let s = state.settings.lock().clone();
+    let now = chrono::Utc::now().timestamp();
+    let week = state.db.lock().uptime_points(project_id, now - 7 * 86_400).map_err(err)?;
+    let pct = |v: &[&(i64, bool, i64, i64)]| if v.is_empty() { None } else { Some(v.iter().filter(|x| x.1).count() as f64 / v.len() as f64) };
+    let day: Vec<&(i64, bool, i64, i64)> = week.iter().filter(|x| x.0 >= now - 86_400).collect();
+    let all: Vec<&(i64, bool, i64, i64)> = week.iter().collect();
+    let oks: Vec<i64> = day.iter().filter(|x| x.1).map(|x| x.2).collect();
+    Ok(UptimeStats {
+        enabled: s.uptime_minutes > 0,
+        minutes: s.uptime_minutes,
+        up_24h: pct(&day),
+        up_7d: pct(&all),
+        avg_ms: if oks.is_empty() { None } else { Some(oks.iter().sum::<i64>() as f64 / oks.len() as f64) },
+        points: day.into_iter().cloned().collect(),
+    })
+}
+
+#[tauri::command]
+async fn uptime_check_now(state: State<'_, AppState>, project_id: i64) -> CmdResult<(bool, i64, i64)> {
+    let d = state.db.lock().project(project_id).map_err(err)?.domain;
+    let r = monitor::ping(&d).await;
+    state.db.lock().save_uptime(project_id, chrono::Utc::now().timestamp(), r.0, r.1, r.2).map_err(err)?;
+    Ok(r)
+}
+
+#[tauri::command]
+fn visibility_trend(state: State<AppState>, project_id: i64, city: Option<String>) -> CmdResult<Vec<db::TrendPoint>> {
+    let subs = state.settings.lock().include_subdomains;
+    let db = state.db.lock();
+    let p = db.project(project_id).map_err(err)?.for_city(city.as_deref().unwrap_or(""));
+    db.visibility_trend(&p, subs).map_err(err)
+}
+
+/// Asks Claude for a short, prioritised review of the collected data.
+#[tauri::command]
+async fn ai_review(state: State<'_, AppState>, context: String, lang: String) -> CmdResult<String> {
+    let key = state.settings.lock().anthropic_api_key.trim().to_string();
+    if key.is_empty() {
+        return Err("no_ai_key".into());
+    }
+    let language = match lang.as_str() {
+        "en" => "English",
+        "ru" => "Russian",
+        _ => "Turkish",
+    };
+    let prompt = format!(
+        "Below is data an SEO desktop tool collected about one website: rankings, a site audit, site intelligence (DNS, SSL, security headers, reputation, speed) and a list of open tasks. Write a review for the site owner in {language}.\n\
+         1) In one or two sentences, what the site does and how visible it is in search right now.\n\
+         2) The five changes that will move rankings most, in order. For each: what to do, where (URL or setting), and why it matters.\n\
+         3) Anything urgent for trust or security (blacklists, expiring certificate or domain, exposed files).\n\
+         4) A realistic two-week plan.\n\
+         Only use what is in the data; say so when something is unknown. Plain language, short paragraphs, bullet points allowed, no headings.\n\n<data>\n{context}\n</data>"
+    );
+    let body = serde_json::json!({
+        "model": "claude-opus-5-5",
+        "max_tokens": 16000,
+        "output_config": {"effort": "medium"},
+        "fallbacks": "default",
+        "messages": [{"role": "user", "content": prompt}]
+    });
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().map_err(err)?;
+    let r = http
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", key)
+        .header("anthropic-version", "2026-10-21")
+        .header("anthropic-beta", "server-side-fallback-2026-07-01")
+        .json(&body)
+        .send()
+        .await
+        .map_err(err)?;
+    let status = r.status();
+    let v: serde_json::Value = r.json().await.map_err(err)?;
+    if !status.is_success() {
+        return Err(v["error"]["message"].as_str().map(String::from).unwrap_or_else(|| format!("HTTP {status}")));
+    }
+    if v["stop_reason"] == "refusal" {
+        return Err("refusal".into());
+    }
+    let text: String = v["content"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(text)
+}
+
 #[tauri::command]
 async fn redirect_check(state: State<'_, AppState>, project_id: i64, urls: Vec<String>) -> CmdResult<Vec<tools::tech::Chain>> {
     let list: Vec<String> = urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
@@ -834,10 +969,18 @@ pub fn run() {
             });
             setup_tray(app)?;
             scheduler::spawn(app.handle().clone());
+            monitor::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            intel_scan,
+            intel_last,
+            intel_history,
+            uptime_stats,
+            uptime_check_now,
+            visibility_trend,
+            ai_review,
             save_settings,
             list_locations,
             list_projects,

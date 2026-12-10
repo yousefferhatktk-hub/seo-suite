@@ -202,4 +202,5 @@
     if (name === "comp") renderComp();
     if (name === "tech") preview();
   };
+  window.Insights = { ctr, best, pageKey, engineStats, CTR };
 })();

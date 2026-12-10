@@ -120,6 +120,27 @@ pub struct HistoryPoint {
     pub best: Option<i64>,
 }
 
+#[derive(Serialize, Debug, Clone)]
+pub struct TrendPoint {
+    pub engine: String,
+    pub day: String,
+    pub visibility: f64,
+    pub avg: Option<f64>,
+    pub top10: usize,
+    pub found: usize,
+    pub measured: usize,
+}
+
+/// Approximate desktop organic CTR by position (same curve as the UI).
+pub fn ctr(p: Option<i64>) -> f64 {
+    const C: [f64; 11] = [0.0, 0.28, 0.15, 0.11, 0.08, 0.07, 0.05, 0.04, 0.03, 0.025, 0.02];
+    match p {
+        Some(p) if (1..=10).contains(&p) => C[p as usize],
+        Some(p) if p <= 20 && p > 0 => 0.01,
+        _ => 0.0,
+    }
+}
+
 pub struct Db {
     conn: Connection,
 }
@@ -217,6 +238,22 @@ impl Db {
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 data TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS intel (
+                id INTEGER PRIMARY KEY,
+                domain TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                score INTEGER NOT NULL,
+                data TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_intel_domain ON intel(domain, id);
+            CREATE TABLE IF NOT EXISTS uptime (
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                ts INTEGER NOT NULL,
+                ok INTEGER NOT NULL,
+                ms INTEGER NOT NULL,
+                status INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_uptime ON uptime(project_id, ts);
             "#,
         )?;
         // v1.4: scans per city ("" = main location).
@@ -509,6 +546,106 @@ impl Db {
                 "last": last,
                 "lost_since_previous": lost,
             }));
+        }
+        Ok(out)
+    }
+
+    // ---------- site intelligence ----------
+
+    pub fn save_intel(&self, it: &crate::tools::intel::Intel) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO intel(domain, score, data) VALUES (?1, ?2, ?3)",
+            params![it.domain, it.score, serde_json::to_string(it)?],
+        )?;
+        // keep the last 60 reports per domain
+        self.conn.execute(
+            "DELETE FROM intel WHERE domain=?1 AND id NOT IN (SELECT id FROM intel WHERE domain=?1 ORDER BY id DESC LIMIT 60)",
+            params![it.domain],
+        )?;
+        Ok(())
+    }
+
+    pub fn last_intel(&self, domain: &str) -> Result<Option<crate::tools::intel::Intel>> {
+        let d: Option<String> = self
+            .conn
+            .query_row("SELECT data FROM intel WHERE domain=?1 ORDER BY id DESC LIMIT 1", params![domain], |r| r.get(0))
+            .optional()?;
+        Ok(d.and_then(|d| serde_json::from_str(&d).ok()))
+    }
+
+    /// (date, score) history, oldest first.
+    pub fn intel_scores(&self, domain: &str) -> Result<Vec<(String, i64)>> {
+        let mut st = self.conn.prepare("SELECT created_at, score FROM intel WHERE domain=?1 ORDER BY id DESC LIMIT 30")?;
+        let mut v: Vec<(String, i64)> = st.query_map(params![domain], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        v.reverse();
+        Ok(v)
+    }
+
+    // ---------- uptime ----------
+
+    pub fn save_uptime(&self, project_id: i64, ts: i64, ok: bool, ms: i64, status: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO uptime(project_id, ts, ok, ms, status) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![project_id, ts, ok, ms, status],
+        )?;
+        self.conn.execute("DELETE FROM uptime WHERE ts < ?1", params![ts - 35 * 86_400])?;
+        Ok(())
+    }
+
+    /// (ts, ok, ms, status) since `since`, oldest first.
+    pub fn uptime_points(&self, project_id: i64, since: i64) -> Result<Vec<(i64, bool, i64, i64)>> {
+        let mut st = self.conn.prepare("SELECT ts, ok, ms, status FROM uptime WHERE project_id=?1 AND ts>=?2 ORDER BY ts")?;
+        let v = st.query_map(params![project_id, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        Ok(v.collect::<Result<_, _>>()?)
+    }
+
+    // ---------- visibility trend ----------
+
+    /// Per engine and day: CTR-weighted visibility (0..1), average position of
+    /// found keywords, number in the top 10 and number of keywords measured.
+    /// A keyword keeps its last known position until it is scanned again.
+    pub fn visibility_trend(&self, project: &Project, subdomains: bool) -> Result<Vec<TrendPoint>> {
+        let kws = self.keywords(project.id)?;
+        let mut out = vec![];
+        for engine in ENGINES {
+            // (day, keyword index, best position)
+            let mut events: Vec<(String, usize, Option<i64>)> = vec![];
+            for (i, (kid, _)) in kws.iter().enumerate() {
+                let mut st = self.conn.prepare(
+                    "SELECT id, substr(scanned_at,1,10) FROM scans WHERE keyword_id=?1 AND engine=?2 AND city=?3 AND status='ok' ORDER BY id",
+                )?;
+                let rows: Vec<(i64, String)> = st.query_map(params![kid, engine, project.scan_city], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+                for (sid, day) in rows {
+                    let best = self.matches_in(sid, &project.domain, subdomains)?.first().map(|r| r.position);
+                    events.push((day, i, best));
+                }
+            }
+            if events.is_empty() {
+                continue;
+            }
+            events.sort_by(|a, b| a.0.cmp(&b.0));
+            let mut cur: Vec<Option<Option<i64>>> = vec![None; kws.len()];
+            let mut idx = 0;
+            while idx < events.len() {
+                let day = events[idx].0.clone();
+                while idx < events.len() && events[idx].0 == day {
+                    cur[events[idx].1] = Some(events[idx].2);
+                    idx += 1;
+                }
+                let measured: Vec<Option<i64>> = cur.iter().filter_map(|x| *x).collect();
+                let n = measured.len();
+                let found: Vec<i64> = measured.iter().filter_map(|x| *x).collect();
+                let vis: f64 = measured.iter().map(|p| ctr(*p)).sum::<f64>();
+                out.push(TrendPoint {
+                    engine: engine.to_string(),
+                    day,
+                    visibility: if n > 0 { vis / (n as f64 * ctr(Some(1))) } else { 0.0 },
+                    avg: if found.is_empty() { None } else { Some(found.iter().sum::<i64>() as f64 / found.len() as f64) },
+                    top10: found.iter().filter(|p| **p <= 10).count(),
+                    found: found.len(),
+                    measured: n,
+                });
+            }
         }
         Ok(out)
     }

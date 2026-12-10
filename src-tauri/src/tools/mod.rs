@@ -14,6 +14,7 @@ pub mod pages;
 pub mod pagespeed;
 pub mod prospects;
 pub mod suggest;
+pub mod intel;
 pub mod tech;
 
 pub fn http() -> reqwest::Client {

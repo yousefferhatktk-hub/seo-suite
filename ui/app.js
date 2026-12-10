@@ -471,6 +471,9 @@ function openSettings() {
   $("#sSchedIndexNow").checked = s.schedule_indexnow;
   $("#sGscSa").value = s.gsc_service_account || "";
   $("#sPsiKey").value = s.pagespeed_api_key || "";
+  $("#sUpMin").value = s.uptime_minutes ?? 5;
+  $("#sMonAlerts").checked = s.monitor_alerts ?? true;
+  $("#sAiKey").value = s.anthropic_api_key || "";
   $("#sTray").checked = s.minimize_to_tray;
   $("#sNotifyWin").checked = s.notify_windows;
   $("#sTgToken").value = s.telegram_bot_token;
@@ -508,6 +511,9 @@ function settingsFromDialog() {
     schedule_indexnow: $("#sSchedIndexNow").checked,
     gsc_service_account: $("#sGscSa").value.trim(),
     pagespeed_api_key: $("#sPsiKey").value.trim(),
+    uptime_minutes: Math.max(0, Math.min(1440, parseInt($("#sUpMin").value, 10) || 0)),
+    monitor_alerts: $("#sMonAlerts").checked,
+    anthropic_api_key: $("#sAiKey").value.trim(),
     minimize_to_tray: $("#sTray").checked,
     notify_windows: $("#sNotifyWin").checked,
     telegram_bot_token: $("#sTgToken").value.trim(),
