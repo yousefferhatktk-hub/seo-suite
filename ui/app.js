@@ -761,6 +761,8 @@ async function init() {
           toast(t("error") + ": " + e, 8000);
         }
       };
+      // On phones the box above sits in the closed menu, so say it on screen too.
+      if (IS_MOBILE) toast(`${t("updateAvailable")} v${u.version}`, 15000, { label: t("updateNow"), run: () => $("#updateBtn").click() });
     })
     .catch(() => {});
   await loadProjects();

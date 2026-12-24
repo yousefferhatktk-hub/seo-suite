@@ -348,7 +348,8 @@ body.mobile .mobile-only { display: block; }
   #main { padding: calc(12px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); }
   .proj-head { flex-direction: column; align-items: stretch; }
   .kpis, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .dlg fieldset, .dlg input:not([type=checkbox]), .dlg select, .dlg textarea { min-width: 0; max-width: 100%; }
   .hbar { grid-template-columns: 100px 1fr 44px; }
   .intel-head { flex-direction: column; }
   .toolbar input[type=search], .intel-pick input { width: 100%; }
