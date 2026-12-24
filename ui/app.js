@@ -766,4 +766,5 @@ async function init() {
   await loadProjects();
 }
 
-init();
+// The other scripts hook into this one, so start only when all are loaded.
+document.addEventListener("DOMContentLoaded", init);
