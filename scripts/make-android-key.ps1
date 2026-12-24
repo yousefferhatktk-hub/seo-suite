@@ -3,9 +3,15 @@
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'seo-suite-android-anahtar'
 if (Test-Path $dir) { Write-Host "Anahtar zaten var, yenisi yapilmadi: $dir"; exit 1 }
-$git = (Get-Command git).Source | Split-Path | Split-Path
-$openssl = Join-Path $git 'usr\bin\openssl.exe'
-if (-not (Test-Path $openssl)) { Write-Host 'Git for Windows icindeki openssl bulunamadi.'; exit 1 }
+# git.exe may be found in cmd\ or mingw64\bin\, so look in every folder above it.
+$openssl = $null
+$p = Split-Path (Get-Command git).Source
+while ($p -and -not $openssl) {
+    $c = Join-Path $p 'usr\bin\openssl.exe'
+    if (Test-Path $c) { $openssl = $c }
+    $p = Split-Path $p
+}
+if (-not $openssl) { Write-Host 'Git for Windows icindeki openssl bulunamadi.'; exit 1 }
 $bytes = New-Object byte[] 24
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:SEO_KEY_PASS = [BitConverter]::ToString($bytes).Replace('-', '')

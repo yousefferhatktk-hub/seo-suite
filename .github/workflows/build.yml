@@ -119,6 +119,13 @@ jobs:
           "$BT/apksigner" verify apk/*.apk
           "$BT/aapt" dump badging apk/*.apk | grep -E "^package|^native-code"
 
+      - name: Allow hardware acceleration for the emulator
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Start test on an emulator
         if: github.ref != 'refs/heads/main'
         uses: reactivecircus/android-emulator-runner@v2
