@@ -72,7 +72,25 @@ pub async fn send(app: &AppHandle, s: &Settings, title: &str, lines: &[String]) 
     errors
 }
 
+/// Telegram rejects messages over 4096 UTF-16 units; cut at a line end below that.
+fn telegram_text(text: &str) -> String {
+    let (mut out, mut n) = (String::new(), 0);
+    for line in text.lines() {
+        let line: String = line.chars().take(1000).collect();
+        let k = line.encode_utf16().count() + 1;
+        if n + k > 4000 {
+            out.push('…');
+            break;
+        }
+        n += k;
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
 pub async fn telegram(s: &Settings, text: &str) -> Result<(), String> {
+    let text = telegram_text(text);
     let url = format!("https://api.telegram.org/bot{}/sendMessage", s.telegram_bot_token.trim());
     let resp = crate::tools::http()
         .post(url)
@@ -117,6 +135,14 @@ mod tests {
     use super::*;
     use crate::db::{Db, NewResult};
     use std::path::Path;
+
+    #[test]
+    fn telegram_limit() {
+        let long = vec!["ş".repeat(110); 60].join("\n");
+        let out = telegram_text(&long);
+        assert!(out.encode_utf16().count() <= 4096 && out.ends_with('…'));
+        assert_eq!(telegram_text("a\nb"), "a\nb\n");
+    }
 
     #[test]
     fn summarizes_changes() {

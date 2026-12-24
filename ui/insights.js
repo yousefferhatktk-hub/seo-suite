@@ -147,11 +147,28 @@
       wire($("#rdResult"));
     });
 
+  // Only text the user typed is tested; otherwise the live file is downloaded each time.
+  let rbEdited = false;
+  $("#rbContent").oninput = () => (rbEdited = !!$("#rbContent").value.trim());
+  let rbProject = null;
+  const prevOpened = window.onProjectOpened;
+  window.onProjectOpened = (p) => {
+    if (rbProject !== p.id) {
+      rbProject = p.id;
+      rbEdited = false;
+      $("#rbContent").value = "";
+      $("#rbResult").innerHTML = "";
+      $("#rdResult").innerHTML = "";
+    }
+    if (prevOpened) prevOpened(p);
+  };
   $("#rbRun").onclick = () =>
     busy($("#rbRun"), $("#rbStatus"), async () => {
       const paths = lines($("#rbPaths").value);
-      const r = await call("robots_test", { projectId: state.current.id, paths: paths.length ? paths : ["/"], content: $("#rbContent").value || null });
-      if (!$("#rbContent").value) $("#rbContent").value = r.content;
+      const id = state.current.id;
+      const r = await call("robots_test", { projectId: id, paths: paths.length ? paths : ["/"], content: rbEdited ? $("#rbContent").value : null });
+      if (!state.current || state.current.id !== id) return;
+      if (!rbEdited) $("#rbContent").value = r.content;
       let html = `<p class="small">${link(r.robots_url)} · ${r.found ? `<span class="lenok">${t("rbFound")}</span>` : `<span class="lenbad">${t("rbMissing")}</span>`} · Sitemap: ${r.sitemaps.length ? r.sitemaps.map((s) => link(s)).join(", ") : `<span class="lenbad">${t("rbNoSitemap")}</span>`}</p>`;
       html += `<table class="res"><thead><tr><th>URL</th><th>Googlebot</th><th>Bingbot</th><th>YandexBot</th></tr></thead><tbody>`;
       const by = {};

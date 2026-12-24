@@ -61,6 +61,7 @@ pub async fn run_exclusive(app: AppHandle, req: ScanRequest) -> Result<(), Strin
     }
     state.scan.cancel.store(false, Ordering::SeqCst);
     let project_id = req.project_id;
+    let (only_ids, only_engines) = (req.keyword_ids.clone(), req.engines.clone());
     let result = run(app.clone(), req).await;
     state.scan.running.store(false, Ordering::SeqCst);
     result?;
@@ -73,7 +74,16 @@ pub async fn run_exclusive(app: AppHandle, req: ScanRequest) -> Result<(), Strin
                 let mut lines = vec![];
                 for (key, label) in &cities {
                     let pc = p.for_city(key);
-                    let rows = db.overview(&pc, settings.include_subdomains)?;
+                    let mut rows = db.overview(&pc, settings.include_subdomains)?;
+                    // Only what this scan covered; older changes were already reported.
+                    if let Some(ids) = &only_ids {
+                        rows.retain(|r| ids.contains(&r.id));
+                    }
+                    if let Some(en) = &only_engines {
+                        for r in &mut rows {
+                            r.engines.retain(|(e, _)| en.contains(e));
+                        }
+                    }
                     for l in crate::notify::rank_changes(&pc, &rows, settings.notify_min_change, &settings.not_found_label()) {
                         lines.push(if cities.len() > 1 { format!("[{label}] {l}") } else { l });
                     }

@@ -23,6 +23,22 @@
     }
   }
 
+  // Results belong to one project: drop them when another one is opened.
+  let shownFor = "";
+  const prevOpened = window.onProjectOpened;
+  window.onProjectOpened = (p) => {
+    const key = `${p.id} ${p.domain}`;
+    if (shownFor !== key) {
+      shownFor = key;
+      inInfo = null;
+      gscRows = [];
+      gscShown = [];
+      ["#gscResult", "#gscStatus", "#gscInspectResult", "#psResult", "#ilResult", "#inResult"].forEach((s) => ($(s).innerHTML = ""));
+      $("#psUrl").value = $("#ilTarget").value = site();
+    }
+    if (prevOpened) prevOpened(p);
+  };
+
   // ---------- IndexNow ----------
   let inInfo = null;
   async function loadIndexTab() {
@@ -42,7 +58,7 @@
     const path = await T.dialog.save({ defaultPath: inInfo.file_name, filters: [{ name: "TXT", extensions: ["txt"] }] });
     if (!path) return;
     await call("indexnow_save_keyfile", { path });
-    toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
+    savedToast(path);
   };
   async function sendIndexNow(btn, mode) {
     const urls = mode === "manual" ? lines($("#inUrls").value) : [];
@@ -122,7 +138,10 @@
     busy($("#gscRun"), async () => {
       $("#gscStatus").textContent = t("working");
       try {
-        gscRows = await call("gsc_performance", { projectId: state.current.id, days: +$("#gscDays").value, countryOnly: $("#gscCountry").checked });
+        const id = state.current.id;
+        const r = await call("gsc_performance", { projectId: id, days: +$("#gscDays").value, countryOnly: $("#gscCountry").checked });
+        if (!state.current || state.current.id !== id) return;
+        gscRows = r;
         $("#gscStatus").textContent = `${gscRows.length} ${t("gv_queries").toLowerCase()}`;
         renderGsc();
       } catch (e) {

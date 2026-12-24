@@ -1,6 +1,7 @@
 /* Keyword research, backlink analysis and own-backlink monitor tabs. */
 (function () {
   const kw = { ideas: [], selected: new Set() };
+  const linkSel = new Set();
   const fmtNum = (n) => (n == null ? "—" : Number(n).toLocaleString(state.lang));
 
   // ---------- tabs ----------
@@ -21,6 +22,7 @@
     $("#blResult").innerHTML = "";
     kw.ideas = [];
     kw.selected.clear();
+    linkSel.clear(); // never delete links ticked in another project
     renderIdeas();
     const active = document.querySelector(".ptabs button.active");
     if (active && active.dataset.tab === "links") loadLinks();
@@ -79,6 +81,10 @@
     $("#kwStatus").textContent = t("working");
     try {
       const r = await call("keyword_research", { req });
+      if (!state.current || state.current.id !== p.id) {
+        $("#kwStatus").textContent = "";
+        return;
+      }
       kw.ideas = r.ideas;
       kw.selected.clear();
       $("#kwStatus").textContent = r.warnings.join(" · ");
@@ -215,10 +221,13 @@
   }
 
   // ---------- own backlink monitor ----------
-  const linkSel = new Set();
   async function loadLinks() {
     if (!state.current) return;
-    const rows = await call("own_links_list", { projectId: state.current.id });
+    const id = state.current.id;
+    const rows = await call("own_links_list", { projectId: id });
+    if (!state.current || state.current.id !== id) return;
+    const known = new Set(rows.map((r) => r.id));
+    for (const x of [...linkSel]) if (!known.has(x)) linkSel.delete(x);
     $("#linksTable thead").innerHTML = rows.length
       ? `<tr><th class="cb"></th><th>${t("linkPage")}</th><th>${t("status")}</th><th></th><th>${t("anchor")}</th><th>HTTP</th><th>${t("lastCheck")}</th></tr>`
       : "";
@@ -248,6 +257,7 @@
   };
   $("#linksDelBtn").onclick = async () => {
     if (!linkSel.size) return toast(t("selectFirst"));
+    if (!(await T.dialog.confirm(`${linkSel.size} × ${t("confirmDelete")}`, { kind: "warning" }))) return;
     await call("own_links_delete", { ids: [...linkSel] });
     linkSel.clear();
     loadLinks();

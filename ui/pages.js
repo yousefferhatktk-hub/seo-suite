@@ -18,8 +18,11 @@
     if (!state.current) return;
     $("#pgStatus").textContent = t("working");
     $("#pgRecrawl").disabled = true;
+    const id = state.current.id, city = state.city;
     try {
-      rows = await call("page_rankings", { projectId: state.current.id, recrawl, city: state.city === "__compare" ? "" : state.city });
+      const r = await call("page_rankings", { projectId: id, recrawl, city: city === "__compare" ? "" : city });
+      if (!state.current || state.current.id !== id || state.city !== city) return;
+      rows = r;
       render();
     } finally {
       $("#pgRecrawl").disabled = false;

@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>SEO Suite</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -41,7 +41,9 @@
     </div>
   </aside>
 
+  <div id="navShade"></div>
   <main id="main">
+    <button id="menuBtn" class="btn" aria-label="Menu">☰</button>
     <section id="empty" class="empty">
       <h1 data-i18n="welcomeTitle"></h1>
       <p data-i18n="welcomeText"></p>
@@ -160,13 +162,24 @@
       <div id="rankKwView">
       <div class="toolbar">
         <input id="filter" type="search" data-i18n-ph="filterKeywords" />
+        <select id="quickFilter">
+          <option value="" data-i18n="all"></option>
+          <option value="top10" data-i18n="qfTop10"></option>
+          <option value="near" data-i18n="qfNear"></option>
+          <option value="up" data-i18n="qfUp"></option>
+          <option value="down" data-i18n="qfDown"></option>
+          <option value="none" data-i18n="qfNone"></option>
+          <option value="failed" data-i18n="qfFailed"></option>
+        </select>
         <select id="citySel" hidden></select>
         <label class="chk"><input type="checkbox" id="showComp" /> <span data-i18n="showCompetitors"></span></label>
         <span class="spacer"></span>
+        <button id="retryBtn" class="btn small" hidden></button>
         <button id="scanSelBtn" class="btn small" data-i18n="scanSelected"></button>
         <button id="delSelBtn" class="btn small danger-ghost" data-i18n="deleteSelected"></button>
         <button id="exportXlsxBtn" class="btn small">Excel</button>
         <button id="exportPdfBtn" class="btn small">PDF</button>
+        <button id="exportCsvBtn" class="btn small">CSV</button>
       </div>
 
       <div class="table-wrap">
@@ -481,7 +494,7 @@
       <div class="dlg-actions">
         <button type="button" id="delProjBtn" class="btn danger-ghost" data-i18n="deleteProject"></button>
         <span class="spacer"></span>
-        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button type="button" class="btn ghost dlg-cancel" data-i18n="cancel"></button>
         <button id="saveProjBtn" value="save" class="btn primary" data-i18n="save"></button>
       </div>
     </form>
@@ -494,7 +507,7 @@
       <textarea id="kwText" rows="12" data-i18n-ph="keywordsPh"></textarea>
       <div class="dlg-actions">
         <span class="spacer"></span>
-        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button type="button" class="btn ghost dlg-cancel" data-i18n="cancel"></button>
         <button id="saveKwBtn" value="save" class="btn primary" data-i18n="add"></button>
       </div>
     </form>
@@ -527,6 +540,7 @@
           </select>
         </label>
       </div>
+      <div class="muted small mobile-only" data-i18n="mobileNote"></div>
       <label><span data-i18n="scanDepth"></span>
         <select id="sDepth"><option value="100">100 (10 sayfa)</option><option value="200">200 (20 sayfa)</option></select>
       </label>
@@ -561,13 +575,13 @@
       </fieldset>
       <fieldset>
         <legend data-i18n="browserMode"></legend>
-        <label><span data-i18n="proxies"></span><textarea id="sProxies" rows="4" placeholder="http://1.2.3.4:8080&#10;socks5://5.6.7.8:1080"></textarea></label>
+        <label class="desktop-only"><span data-i18n="proxies"></span><textarea id="sProxies" rows="4" placeholder="http://1.2.3.4:8080&#10;socks5://5.6.7.8:1080"></textarea></label>
         <div class="grid3">
           <label><span data-i18n="delayMin"></span><input id="sDelayMin" type="number" min="1" /></label>
           <label><span data-i18n="delayMax"></span><input id="sDelayMax" type="number" min="1" /></label>
           <label><span data-i18n="captchaWait"></span><input id="sCaptchaWait" type="number" min="1" /></label>
         </div>
-        <label class="chk"><input type="checkbox" id="sShowBrowser" /> <span data-i18n="showBrowser"></span></label>
+        <label class="chk desktop-only"><input type="checkbox" id="sShowBrowser" /> <span data-i18n="showBrowser"></span></label>
         <label class="chk"><input type="checkbox" id="sStopFound" /> <span data-i18n="stopWhenFound"></span></label>
       </fieldset>
       <label class="chk"><input type="checkbox" id="sSubdomains" /> <span data-i18n="includeSubdomains"></span></label>
@@ -581,7 +595,7 @@
         </div>
         <label class="chk"><input type="checkbox" id="sSchedLinks" /> <span data-i18n="scheduleLinks"></span></label>
         <label class="chk"><input type="checkbox" id="sSchedIndexNow" /> <span data-i18n="scheduleIndexNow"></span></label>
-        <label class="chk"><input type="checkbox" id="sTray" /> <span data-i18n="minimizeTray"></span></label>
+        <label class="chk desktop-only"><input type="checkbox" id="sTray" /> <span data-i18n="minimizeTray"></span></label>
         <div><button type="button" id="runNowBtn" class="btn small" data-i18n="runNow"></button></div>
       </fieldset>
       <fieldset>
@@ -606,7 +620,7 @@
       </fieldset>
       <div class="dlg-actions">
         <span class="spacer"></span>
-        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button type="button" class="btn ghost dlg-cancel" data-i18n="cancel"></button>
         <button id="saveSettingsBtn" value="save" class="btn primary" data-i18n="save"></button>
       </div>
     </form>
@@ -621,6 +635,7 @@
   <script src="pages.js"></script>
   <script src="insights.js"></script>
   <script src="i18n2.js"></script>
+  <script src="i18n3.js"></script>
   <script src="intel.js"></script>
   <script src="plan.js"></script>
   <script src="dashboard.js"></script>

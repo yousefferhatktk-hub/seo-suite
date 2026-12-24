@@ -265,6 +265,7 @@ async fn ssl_inner(domain: &str) -> Result<Ssl, String> {
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     // Windows store too, so antivirus / company HTTPS inspection is not
     // reported as a broken certificate.
+    #[cfg(not(target_os = "android"))]
     for c in rustls_native_certs::load_native_certs().certs {
         let _ = roots.add(c);
     }
@@ -334,7 +335,6 @@ async fn fetch_home(http: &reqwest::Client, domain: &str) -> (HttpInfo, String) 
     let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     info.server = get("server");
     info.powered_by = get("x-powered-by");
-    info.encoding = get("content-encoding");
     for k in [
         "strict-transport-security",
         "content-security-policy",
@@ -356,6 +356,10 @@ async fn fetch_home(http: &reqwest::Client, domain: &str) -> (HttpInfo, String) 
     }
     let body = r.text().await.unwrap_or_default();
     info.bytes = body.len();
+    // Separate header-only probe: the client cannot decode a compressed body.
+    if let Ok(r) = http.get(&info.final_url).header("accept-encoding", "gzip, br").send().await {
+        info.encoding = r.headers().get("content-encoding").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    }
     // http -> https redirect check (no redirect following)
     let noredir = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())

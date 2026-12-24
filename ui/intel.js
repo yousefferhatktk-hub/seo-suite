@@ -72,14 +72,14 @@
     const counts = { bad: 0, warn: 0, ok: 0 };
     r.checks.forEach((c) => (counts[c.status] = (counts[c.status] || 0) + 1));
     const facts = [
-      [t("inIP"), r.ip || "—"],
-      [t("inServer"), r.http.server || "—"],
+      [t("inIP"), esc(r.ip || "—")],
+      [t("inServer"), esc(r.http.server || "—")],
       [t("inTranco"), r.tranco ? `#${r.tranco.toLocaleString()}${r.tranco_change ? ` <span class="${r.tranco_change < 0 ? "lenok" : "lenbad"}">${r.tranco_change < 0 ? "▲" : "▼"}${Math.abs(r.tranco_change)}</span>` : ""}` : "—"],
       [t("inAge"), w.age_days != null ? `${(w.age_days / 365.25).toFixed(1)} ${t("years")}` : "—"],
       [t("inRegistrar"), esc(w.registrar || "—")],
       [t("inExpires"), w.expires ? `${esc(w.expires.slice(0, 10))} <span class="muted">(${w.expires_in_days} ${t("daysLeft")})</span>` : "—"],
       [t("inSsl"), ssl.valid ? `${esc(ssl.not_after)} <span class="muted">(${ssl.days_left} ${t("daysLeft")})</span>` : `<span class="lenbad">✕</span>`],
-      [t("inArchive"), r.first_archived || "—"],
+      [t("inArchive"), esc(r.first_archived || "—")],
     ];
     let html = `<div class="intel-head card">
       <div class="grade ${gradeCls(r.grade)}"><b>${r.grade}</b><span>${r.score}/100</span></div>

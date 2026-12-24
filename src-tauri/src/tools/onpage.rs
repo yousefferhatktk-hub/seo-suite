@@ -89,6 +89,18 @@ pub fn lower(s: &str) -> String {
         .collect()
 }
 
+/// Lowercase for display: Turkish rules only for Turkish and Azerbaijani.
+pub fn lower_lang(s: &str, lang: &str) -> String {
+    let l = lang.trim().to_lowercase();
+    if l.is_empty() || l.starts_with("tr") || l.starts_with("az") { lower(s) } else { s.to_lowercase() }
+}
+
+/// For comparisons: like `lower`, but dotted and dotless i are the same letter,
+/// so "Insurance" and "ISTANBUL" match what people type.
+pub fn fold(s: &str) -> String {
+    lower(s).replace('ı', "i")
+}
+
 fn ascii_fold(s: &str) -> String {
     lower(s)
         .chars()
@@ -111,8 +123,8 @@ const STOP: &[&str] = &[
     "и", "в", "на", "с", "по", "для", "не", "что", "как", "это", "из", "от", "к", "о", "у", "за", "или", "мы", "вы", "все",
 ];
 
-fn tokens(text: &str) -> Vec<String> {
-    lower(text)
+fn tokens(lowered: &str) -> Vec<String> {
+    lowered
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.chars().count() > 1 && !w.chars().all(|c| c.is_numeric()))
         .map(|w| w.to_string())
@@ -151,9 +163,9 @@ pub fn analyze_html(url: &str, html: &str, keyword: &str) -> PageStats {
     let doc = Html::parse_document(html);
     let sel = |s: &str| Selector::parse(s).unwrap();
     let base = Url::parse(url).ok();
-    let kw_l = lower(keyword.trim());
-    let kw_tokens = tokens(keyword);
-    let has_kw = |s: &str| !kw_l.is_empty() && lower(s).contains(&kw_l);
+    let kw_l = fold(keyword.trim());
+    let kw_tokens = tokens(&kw_l);
+    let has_kw = |s: &str| !kw_l.is_empty() && fold(s).contains(&kw_l);
 
     let mut p = PageStats { url: url.to_string(), bytes: html.len(), ..Default::default() };
     p.title = doc.select(&sel("title")).next().map(|t| t.text().collect::<String>().trim().to_string()).unwrap_or_default();
@@ -186,13 +198,14 @@ pub fn analyze_html(url: &str, html: &str, keyword: &str) -> PageStats {
     if let Some(body) = doc.select(&sel("body")).next() {
         visible_text(body, &mut text);
     }
-    let toks = tokens(&text);
+    let toks = tokens(&lower_lang(&text, &p.lang));
+    let folded = tokens(&fold(&text));
     p.words = toks.len();
-    p.keyword_count = count_phrase(&toks, &kw_tokens);
+    p.keyword_count = count_phrase(&folded, &kw_tokens);
     p.density = if p.words > 0 { (p.keyword_count * kw_tokens.len().max(1)) as f64 * 100.0 / p.words as f64 } else { 0.0 };
-    p.kw_in_first_100 = count_phrase(&toks.iter().take(100).cloned().collect::<Vec<_>>(), &kw_tokens) > 0;
+    p.kw_in_first_100 = count_phrase(&folded[..folded.len().min(100)], &kw_tokens) > 0;
     p.kw_in_title = has_kw(&p.title);
-    p.kw_title_start = !kw_l.is_empty() && lower(&p.title).find(&kw_l).is_some_and(|i| i <= 10);
+    p.kw_title_start = !kw_l.is_empty() && fold(&p.title).find(&kw_l).is_some_and(|i| i <= 10);
     p.kw_in_description = has_kw(&p.description);
     p.kw_in_h1 = p.h1.iter().any(|h| has_kw(h));
     p.kw_in_h2 = p.h2.iter().any(|h| has_kw(h));
@@ -354,11 +367,11 @@ pub fn build(keyword: &str, page: PageStats, competitors: Vec<PageStats>) -> Ana
             *df.entry(t.as_str()).or_default() += 1;
         }
     }
-    let kw_l = lower(keyword);
+    let kw_l = fold(keyword);
     let need = ((ok.len() as f64 * 0.4).ceil() as usize).max(2);
     let mut missing: Vec<(String, usize)> = df
         .into_iter()
-        .filter(|(t, n)| *n >= need && !page.terms.contains_key(*t) && !kw_l.contains(*t))
+        .filter(|(t, n)| *n >= need && !page.terms.contains_key(*t) && !kw_l.contains(&fold(t)))
         .map(|(t, n)| (t.to_string(), n))
         .collect();
     missing.sort_by(|a, b| b.1.cmp(&a.1).then(b.0.contains(' ').cmp(&a.0.contains(' '))).then(a.0.cmp(&b.0)));
@@ -410,5 +423,15 @@ mod tests {
     fn turkish_lower() {
         assert_eq!(lower("İSTANBUL"), "istanbul");
         assert_eq!(lower("IĞDIR"), "ığdır");
+        assert_eq!(lower_lang("Insurance", "en-US"), "insurance");
+    }
+
+    #[test]
+    fn capital_i_matches() {
+        let p = analyze_html("https://a.com/", "<html lang=en><title>Insurance Quotes</title><body>Insurance quotes here</body></html>", "insurance quotes");
+        assert!(p.kw_in_title && p.kw_title_start && p.kw_in_first_100);
+        assert!(p.terms.contains_key("insurance"));
+        let p = analyze_html("https://a.com/", "<title>Istanbul Oto</title><body>x</body>", "istanbul oto");
+        assert!(p.kw_in_title);
     }
 }

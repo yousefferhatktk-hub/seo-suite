@@ -70,7 +70,11 @@ fn parse_page(url: &Url, html: &str, mut info: PageInfo) -> Parsed {
     }
     info.h1 = doc.select(&sel("h1")).map(|h| h.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")).collect();
     info.canonical = doc.select(&sel("link[rel=canonical]")).next().and_then(|l| l.value().attr("href")).and_then(|h| url.join(h).ok()).map(|u| u.to_string());
-    let body_text: String = doc.select(&sel("body")).next().map(|b| b.text().collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    // Visible text only: inline scripts and styles are not content.
+    let mut body_text = String::new();
+    if let Some(b) = doc.select(&sel("body")).next() {
+        super::onpage::visible_text(b, &mut body_text);
+    }
     info.words = body_text.split_whitespace().count();
     info.images_without_alt = doc.select(&sel("img")).filter(|i| i.value().attr("alt").map_or(true, |a| a.trim().is_empty())).count();
     let host = url.host_str().unwrap_or_default().trim_start_matches("www.").to_string();
@@ -116,7 +120,7 @@ pub async fn run(progress: &(dyn Fn(String) + Send + Sync), site: &str, max_page
     }
     let http = client();
     // Find the real start URL (https/http, www or not) by following redirects.
-    let mut start = Url::parse(&format!("https://{domain}/")).unwrap();
+    let mut start = Url::parse(&format!("https://{domain}/")).map_err(|_| format!("Geçersiz site adresi: {site}"))?;
     for _ in 0..5 {
         match http.get(start.clone()).send().await {
             Ok(r) if r.status().is_redirection() => {

@@ -23,9 +23,11 @@
       call("last_audit", { projectId: p.id }).catch(() => null),
       Intel.last(p.domain).catch(() => null),
     ]);
-    if (opts.network || plan.projectId !== p.id || !plan.canon) {
-      plan.canon = await call("redirect_check", { projectId: p.id, urls: [] }).catch(() => null);
-    }
+    let canon = plan.canon;
+    if (opts.network || plan.projectId !== p.id || !canon) canon = await call("redirect_check", { projectId: p.id, urls: [] }).catch(() => null);
+    // Another project was opened during the network checks: leave its plan alone.
+    if (!state.current || state.current.id !== p.id) return null;
+    plan.canon = canon;
     const tasks = [];
     const add = (x) => tasks.push({ where: [], fix: "", ...x });
 
@@ -200,8 +202,7 @@
   async function refresh(network) {
     $("#planRefresh").disabled = true;
     try {
-      await build({ network });
-      render();
+      if (await build({ network })) render();
     } finally {
       $("#planRefresh").disabled = false;
     }
@@ -231,13 +232,14 @@
       md += "\n";
     }
     await call("write_text_file", { path, content: md });
-    toast(t("exported", { p: path }), 6000);
+    savedToast(path);
   };
 
   // ---------- AI review ----------
   async function aiContext() {
     const p = state.current;
     if (!plan.tasks.length || plan.projectId !== p.id) await build();
+    const open = plan.projectId === p.id ? plan.tasks.filter((x) => !doneSet().has(x.id)) : [];
     const rows = await call("overview", { projectId: p.id, city: "" }).catch(() => []);
     const audit = await call("last_audit", { projectId: p.id }).catch(() => null);
     const intel = await Intel.last(p.domain).catch(() => null);
@@ -253,7 +255,7 @@
       site_intelligence: intel
         ? { score: intel.score, grade: intel.grade, tech: intel.tech, tranco: intel.tranco, domain_age_days: intel.whois && intel.whois.age_days, ssl_days_left: intel.ssl && intel.ssl.days_left, problems: intel.checks.filter((c) => c.status === "bad" || c.status === "warn").map((c) => `${c.code}: ${c.value}`.slice(0, 200)) }
         : "not run",
-      open_tasks: plan.tasks.filter((x) => !doneSet().has(x.id)).map((x) => `[${x.pr}] ${x.title}`).slice(0, 60),
+      open_tasks: open.map((x) => `[${x.pr}] ${x.title}`).slice(0, 60),
     };
     return JSON.stringify(data, null, 1);
   }
@@ -272,15 +274,17 @@
       $("#aiOut").innerHTML = `<p class="lenbad small">${t("aiNoKey")}</p>`;
       return;
     }
+    const id = state.current.id;
+    const here = () => state.current && state.current.id === id;
     $("#aiRun").disabled = true;
     $("#aiOut").innerHTML = `<p class="muted small">${t("aiWorking")}</p>`;
     try {
       const text = await call("ai_review", { context: await aiContext(), lang: state.lang });
-      $("#aiOut").innerHTML = `<p>${mdLite(text)}</p>`;
-      localStorage.setItem(`ai-${state.current.id}`, text);
+      localStorage.setItem(`ai-${id}`, text);
+      if (here()) $("#aiOut").innerHTML = `<p>${mdLite(text)}</p>`;
     } catch (e) {
       const msg = String(e);
-      $("#aiOut").innerHTML = `<p class="lenbad small">${esc(msg === "no_ai_key" ? t("aiNoKey") : msg === "refusal" ? t("aiRefusal") : msg)}</p>`;
+      if (here()) $("#aiOut").innerHTML = `<p class="lenbad small">${esc(msg === "no_ai_key" ? t("aiNoKey") : msg === "refusal" ? t("aiRefusal") : msg)}</p>`;
     } finally {
       $("#aiRun").disabled = false;
     }

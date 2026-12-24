@@ -67,6 +67,9 @@ impl BrowserScanner {
     }
 
     async fn ensure_window(&mut self) -> Result<WebviewWindow, String> {
+        if cfg!(mobile) {
+            return Err("Telefonda ücretsiz tarayıcı taraması yok; Ayarlar'dan API bilgilerini gir".into());
+        }
         if let Some(w) = self.window() {
             return Ok(w);
         }
@@ -119,7 +122,7 @@ impl BrowserScanner {
     async fn load(&mut self, url: &str) -> Result<(), String> {
         let w = self.ensure_window().await?;
         w.navigate(url.parse().map_err(|e| format!("{e}"))?).map_err(|e| e.to_string())?;
-        let probe = "JSON.stringify({rs: document.readyState, m: !!window.__seoMark})";
+        let probe = "JSON.stringify({rs: document.readyState, m: !!window.__seoMark, p: location.protocol})";
         let start = std::time::Instant::now();
         loop {
             if self.cancelled() {
@@ -127,7 +130,9 @@ impl BrowserScanner {
             }
             tokio::time::sleep(Duration::from_millis(400)).await;
             if let Some(v) = self.eval(probe, Duration::from_secs(3)).await {
-                if v["rs"] == "complete" && v["m"] == false {
+                // about:blank and the browser's own error page are "complete" too.
+                let real = v["p"].as_str().is_some_and(|p| p.starts_with("http"));
+                if real && v["rs"] == "complete" && v["m"] == false {
                     break;
                 }
             }
@@ -238,6 +243,9 @@ impl BrowserScanner {
             };
             self.load(&url).await?;
             let data = self.extract(engine).await?;
+            if !data.url.starts_with("http") {
+                return Err("Sayfa yüklenemedi".into());
+            }
             if data.captcha || data.consent {
                 attempts += 1;
                 if attempts > 4 {
@@ -250,6 +258,7 @@ impl BrowserScanner {
                 continue;
             }
             attempts = 0;
+            self.rotations = 0;
             if page == 0 {
                 let conv = |v: &[RawResult]| -> Vec<NewResult> {
                     v.iter()
@@ -271,7 +280,6 @@ impl BrowserScanner {
                     break;
                 }
             }
-            let _ = data.url;
             // Google/Yandex pages are built by offset, so a missing "next" link (e.g. a
             // different layout) does not end the scan; an empty page does.
             if results.len() >= max || results.len() == before || (!data.has_next && engine == "bing") {

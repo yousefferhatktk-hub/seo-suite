@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::onpage::lower_lang;
 use super::{dfs, suggest};
 use crate::locations::country;
 use crate::settings::Settings;
@@ -51,12 +52,13 @@ pub struct ResearchResult {
 }
 
 struct Collector {
+    lang: String,
     map: BTreeMap<String, Idea>,
 }
 
 impl Collector {
     fn add(&mut self, kw: &str, source: &str) -> &mut Idea {
-        let key = kw.trim().to_lowercase();
+        let key = lower_lang(kw.trim(), &self.lang);
         let e = self.map.entry(key.clone()).or_insert_with(|| Idea { keyword: key, ..Default::default() });
         if !e.sources.iter().any(|s| s == source) {
             e.sources.push(source.to_string());
@@ -93,13 +95,13 @@ fn apply_google_ads(c: &mut Collector, items: &Value, source: &str) {
 }
 
 pub async fn research(app: &AppHandle, s: &Settings, req: ResearchRequest) -> Result<ResearchResult, String> {
-    let seed = req.seed.trim().to_lowercase();
+    let c = country(&req.country);
+    let lang = if req.language.is_empty() { c.default_lang.to_string() } else { req.language.clone() };
+    let seed = lower_lang(req.seed.trim(), &lang);
     if seed.is_empty() {
         return Err("Anahtar kelime boş".into());
     }
-    let c = country(&req.country);
-    let lang = if req.language.is_empty() { c.default_lang.to_string() } else { req.language.clone() };
-    let mut col = Collector { map: BTreeMap::new() };
+    let mut col = Collector { lang: lang.clone(), map: BTreeMap::new() };
     let mut warnings = vec![];
     col.add(&seed, "seed");
 
@@ -177,7 +179,7 @@ pub async fn research(app: &AppHandle, s: &Settings, req: ResearchRequest) -> Re
             {
                 Ok(items) => {
                     for it in items.as_array().into_iter().flatten() {
-                        if let Some(e) = it["keyword"].as_str().and_then(|kw| col.map.get_mut(&kw.to_lowercase())) {
+                        if let Some(e) = it["keyword"].as_str().and_then(|kw| col.map.get_mut(&lower_lang(kw, &lang))) {
                             fill_from_ads(e, it);
                         }
                     }
@@ -197,7 +199,7 @@ pub async fn research(app: &AppHandle, s: &Settings, req: ResearchRequest) -> Re
             Ok(result) => {
                 for it in result[0]["items"].as_array().into_iter().flatten() {
                     if let (Some(kw), Some(d)) = (it["keyword"].as_str(), it["keyword_difficulty"].as_i64()) {
-                        if let Some(e) = col.map.get_mut(&kw.to_lowercase()) {
+                        if let Some(e) = col.map.get_mut(&lower_lang(kw, &lang)) {
                             e.difficulty = Some(d);
                         }
                     }
@@ -259,7 +261,9 @@ mod tests {
 
     #[test]
     fn google_ads_items() {
-        let mut c = Collector { map: BTreeMap::new() };
+        let mut c = Collector { lang: "tr".into(), map: BTreeMap::new() };
+        c.add("İSTANBUL IŞIK", "seed");
+        assert!(c.map.contains_key("istanbul ışık"));
         apply_google_ads(
             &mut c,
             &json!([{"keyword":"Araç Kiralama","search_volume":5000,"cpc":1.5,"competition":"HIGH","competition_index":90,

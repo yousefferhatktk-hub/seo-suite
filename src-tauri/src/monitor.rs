@@ -25,20 +25,35 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
+/// Is this device itself online? Keeps a dropped Wi-Fi from being reported as a site outage.
+pub async fn online() -> bool {
+    let Ok(http) = reqwest::Client::builder().timeout(Duration::from_secs(5)).build() else { return true };
+    for u in ["https://www.gstatic.com/generate_204", "https://cloudflare.com/cdn-cgi/trace"] {
+        if http.get(u).send().await.is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn ping(domain: &str) -> (bool, i64, i64) {
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) SEO-Suite-Monitor")
         .build()
         .expect("client");
-    let t = std::time::Instant::now();
-    match http.get(format!("https://{domain}/")).send().await {
-        Ok(r) => {
+    // Some sites only answer on www, so try that before calling it down.
+    let mut ms = 0;
+    for url in [format!("https://{domain}/"), format!("https://www.{domain}/")] {
+        let t = std::time::Instant::now();
+        let r = http.get(url).send().await;
+        ms = t.elapsed().as_millis() as i64;
+        if let Ok(r) = r {
             let st = r.status().as_u16() as i64;
-            (st < 500, t.elapsed().as_millis() as i64, st)
+            return (st < 500, ms, st);
         }
-        Err(_) => (false, t.elapsed().as_millis() as i64, 0),
     }
+    (false, ms, 0)
 }
 
 async fn uptime_round(app: &AppHandle, seen: &mut HashMap<i64, (i64, u32, bool)>) {
@@ -55,6 +70,9 @@ async fn uptime_round(app: &AppHandle, seen: &mut HashMap<i64, (i64, u32, bool)>
             continue;
         }
         let (ok, ms, status) = ping(&p.domain).await;
+        if status == 0 && !online().await {
+            return;
+        }
         e.0 = now;
         let _ = state.db.lock().save_uptime(p.id, now, ok, ms, status);
         if ok {
@@ -112,7 +130,7 @@ async fn daily_intel(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().clone();
     let today = Local::now().format("%Y-%m-%d").to_string();
-    if !settings.monitor_alerts || settings.last_intel_run == today {
+    if !settings.monitor_alerts || settings.last_intel_run == today || !online().await {
         return;
     }
     {

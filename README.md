@@ -7,6 +7,9 @@ Google, Bing ve Yandex için sıralama takip ve SEO aracı. Rust + Tauri ile yaz
 [Releases](../../releases/latest) sayfasından en son `SEO Suite_x.y.z_x64-setup.exe` dosyasını indirip çalıştır.
 Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de (kurulum dosyası imzasız).
 
+**Android (7.0+):** aynı sayfadan `SEO-Suite_x.y.z.apk` dosyasını telefona indirip aç; Android sorarsa tarayıcıya "bilinmeyen uygulama yükleme" izni ver.
+Telefonda sıralama taraması API ile çalışır (DataForSEO / Yandex); ücretsiz tarayıcı taraması, proxy ve sistem tepsisi yalnızca Windows'ta var. Zamanlama ve izleme uygulama açıkken çalışır. Telefon ve bilgisayar verileri ayrıdır.
+
 ## Kullanım
 
 1. **+ Yeni proje**: site adresi (ör. `www.asdsad.com`), rakip siteler, ülke, dil, şehir ve arama motorlarını seç.
@@ -37,7 +40,7 @@ Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalış
 
 **Zamanlama ve bildirim:** Ayarlar'dan her gün belirli saatte otomatik tarama (program açıkken veya sistem tepsisindeyken). Sıra değişimleri ve kaybolan backlinkler Windows bildirimi, Telegram ve e-posta ile gelir.
 
-**Güncelleme:** Depo herkese açıksa program açılışta yeni sürümü görür ve tek tıkla kurar. Depo gizliyse yeni setup'ı Releases sayfasından indir.
+**Güncelleme:** Depo herkese açıksa program açılışta yeni sürümü görür ve tek tıkla kurar (Android'de APK tarayıcıyla iner, dokunup kurarsın). Depo gizliyse yeni setup'ı Releases sayfasından indir.
 
 Not: Başka sitelerde otomatik hesap açıp link basan (Money Robot tarzı) özellik bilinçli olarak yok; arama motorları bu tür linkleri cezalandırır.
 
@@ -65,7 +68,16 @@ npx tauri build      # setup.exe (Windows)
 cd src-tauri && cargo test
 ```
 
-Her `main` push'unda GitHub Actions Windows setup dosyasını üretir; `v*` etiketlerinde Releases sayfasına yükler.
+Her `main` push'unda GitHub Actions Windows setup dosyasını ve APK'yı üretip Releases sayfasına yükler. `patch/**` dalları derlenip test edilir (APK emülatörde açılır), yayınlanmaz.
+
+### APK imza anahtarı (bir kez)
+
+Telefonlar yalnızca aynı anahtarla imzalanmış güncellemeyi kabul eder. Anahtar yoksa APK sürüme eklenmez, Windows sürümü yine çıkar.
+
+1. `powershell -ExecutionPolicy Bypass -File scripts\make-android-key.ps1` çalıştır; Belgeler'de `seo-suite-android-anahtar` klasörü oluşur.
+2. GitHub'da Settings → Secrets and variables → Actions → New repository secret ile `ANDROID_KEYSTORE_B64` ve `ANDROID_KEYSTORE_PASSWORD` ekle (içerikleri aynı adlı .txt dosyalarında).
+3. Actions'ta son `main` çalışmasını "Re-run all jobs" ile yeniden çalıştır; APK aynı sürüme eklenir.
+4. Klasörü yedekle. Kaybolursa kullanıcılar güncelleme için uygulamayı silip yeniden kurmak zorunda kalır.
 
 ## Google Search Console bağlantısı
 

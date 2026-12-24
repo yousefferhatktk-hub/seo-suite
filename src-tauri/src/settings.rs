@@ -1,6 +1,7 @@
 //! User settings, stored as JSON in the app data directory.
 
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -134,14 +135,43 @@ impl Settings {
     }
 
     pub fn load(path: &PathBuf) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
+        serde_json::from_str(&text).unwrap_or_else(|e| {
+            log::error!("settings.json: {e}");
+            // Keep the unreadable file: it may still hold the user's API keys.
+            let _ = std::fs::copy(path, path.with_extension("json.bak"));
+            Self::default()
+        })
     }
 
     pub fn save(&self, path: &PathBuf) -> anyhow::Result<()> {
-        std::fs::write(path, serde_json::to_string_pretty(self)?)?;
+        // Write next to the file and swap, so a crash never leaves half a file.
+        let tmp = path.with_extension("json.tmp");
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(serde_json::to_string_pretty(self)?.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_is_atomic_and_damaged_file_is_kept() {
+        let dir = std::env::temp_dir().join(format!("seo-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let s = Settings { telegram_chat_id: "42".into(), ..Default::default() };
+        s.save(&path).unwrap();
+        s.save(&path).unwrap(); // replaces the existing file
+        assert_eq!(Settings::load(&path).telegram_chat_id, "42");
+        std::fs::write(&path, "{\"telegram_chat_id\": \"4").unwrap();
+        assert_eq!(Settings::load(&path).telegram_chat_id, "");
+        assert!(std::fs::read_to_string(dir.join("settings.json.bak")).unwrap().contains("telegram_chat_id"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

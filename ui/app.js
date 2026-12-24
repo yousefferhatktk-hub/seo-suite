@@ -2,6 +2,7 @@
 const T = window.__TAURI__;
 const invoke = T.core.invoke;
 const $ = (s) => document.querySelector(s);
+const IS_MOBILE = /Android/i.test(navigator.userAgent);
 const ENGINES = ["google", "bing", "yandex"];
 const ENGINE_NAMES = { google: "Google", bing: "Bing", yandex: "Yandex" };
 
@@ -66,6 +67,11 @@ function toast(msg, ms = 3500, action) {
   clearTimeout(el._t);
   if (ms) el._t = setTimeout(() => (el.hidden = true), ms);
 }
+// After an export: desktop can show the file in its folder, phones only confirm.
+function savedToast(path) {
+  if (IS_MOBILE) toast(t("saved"));
+  else toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
+}
 async function call(cmd, args) {
   try {
     return await invoke(cmd, args);
@@ -110,6 +116,7 @@ async function openProject(id) {
   fillCitySel();
   $("#projMeta").textContent = `${p.domain} · ${loc} · ${langName(p.language)} · ${p.engines.map((e) => ENGINE_NAMES[e]).join(", ")}`;
   await refreshTable();
+  if (!state.current || state.current.id !== id) return; // another project was opened meanwhile
   if (window.onProjectOpened) window.onProjectOpened(p);
 }
 
@@ -134,7 +141,10 @@ async function refreshTable() {
   const compare = state.city === "__compare";
   $("#cmpWrap").hidden = !compare;
   $("#kwTable").closest(".table-wrap").hidden = compare;
-  state.rows = await call("overview", { projectId: state.current.id, city: compare ? "" : state.city });
+  const id = state.current.id, city = state.city;
+  const rows = await call("overview", { projectId: id, city: compare ? "" : city });
+  if (!state.current || state.current.id !== id || state.city !== city) return;
+  state.rows = rows;
   renderTable();
   if (compare) await renderCompare();
 }
@@ -142,6 +152,7 @@ async function renderCompare() {
   const p = state.current;
   const list = cityList(p);
   const all = await Promise.all(list.map((c) => call("overview", { projectId: p.id, city: c.key })));
+  if (!state.current || state.current.id !== p.id) return;
   const short = { google: "G", bing: "B", yandex: "Y" };
   const q = ($("#filter").value || "").trim().toLowerCase();
   $("#cmpTable thead").innerHTML = `<tr><th>${t("keyword")}</th>${list.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr>`;
@@ -190,20 +201,76 @@ function renderCell(cell) {
   return html;
 }
 
+// ---------- table filter / sort ----------
+const sort = { key: "", dir: 1 };
+const cellBest = (c) => (c && c.status === "ok" ? bestOf(c) : null);
+function cellChange(c) {
+  if (!c || c.status !== "ok" || !c.had_previous) return 0;
+  return (c.previous_best ?? NOT_FOUND) - (bestOf(c) ?? NOT_FOUND); // > 0: moved up
+}
+const cellFailed = (c) => !!c.scan_id && c.status !== "ok";
+const QUICK = {
+  top10: (c) => cellBest(c) != null && cellBest(c) <= 10,
+  near: (c) => cellBest(c) > 10 && cellBest(c) <= 20,
+  up: (c) => cellChange(c) > 0,
+  down: (c) => cellChange(c) < 0,
+  none: (c) => !!c.scan_id && c.status === "ok" && bestOf(c) == null,
+  failed: cellFailed,
+};
+const projectCells = (r) => r.engines.filter(([e]) => state.current.engines.includes(e)).map(([, c]) => c);
+const lastScan = (r) => projectCells(r).reduce((m, c) => (c.scanned_at && c.scanned_at > m ? c.scanned_at : m), "");
+function visibleRows() {
+  const q = $("#filter").value.trim().toLowerCase();
+  const quick = QUICK[$("#quickFilter").value];
+  const rows = state.rows.filter((r) => (!q || r.keyword.toLowerCase().includes(q)) && (!quick || projectCells(r).some(quick)));
+  const { key, dir } = sort;
+  if (key === "kw") rows.sort((a, b) => dir * a.keyword.localeCompare(b.keyword, state.lang));
+  else if (key === "last") rows.sort((a, b) => dir * lastScan(b).localeCompare(lastScan(a)));
+  else if (state.current.engines.includes(key)) {
+    const v = new Map(rows.map((r) => [r.id, cellBest(Object.fromEntries(r.engines)[key])]));
+    rows.sort((a, b) => {
+      const x = v.get(a.id), y = v.get(b.id);
+      if (x == null || y == null) return (x == null) - (y == null); // unranked always last
+      return dir * (x - y);
+    });
+  }
+  return rows;
+}
+function failedScans() {
+  const ids = [], engines = new Set();
+  for (const r of state.rows)
+    for (const [e, c] of r.engines)
+      if (state.current.engines.includes(e) && cellFailed(c)) {
+        if (!ids.includes(r.id)) ids.push(r.id);
+        engines.add(e);
+      }
+  return { ids, engines: [...engines] };
+}
+
 function renderTable() {
   const p = state.current;
   const showComp = $("#showComp").checked && p.competitors.length > 0;
   const engines = p.engines;
-  const head = [`<th class="cb"><input type="checkbox" id="selAll"></th>`, `<th>${t("keyword")}</th>`];
+  const arrow = (k) => (sort.key === k ? (sort.dir > 0 ? " ↑" : " ↓") : "");
+  const head = [`<th class="cb"><input type="checkbox" id="selAll"></th>`, `<th class="sortable" data-sort="kw">${t("keyword")}${arrow("kw")}</th>`];
   for (const e of engines) {
-    head.push(`<th lang="en">${ENGINE_NAMES[e]}</th>`);
+    head.push(`<th lang="en" class="sortable" data-sort="${e}">${ENGINE_NAMES[e]}${arrow(e)}</th>`);
     if (showComp) for (const c of p.competitors) head.push(`<th lang="en" class="comp" title="${esc(c)}">${esc(c)}<br><small>${ENGINE_NAMES[e]}</small></th>`);
   }
-  head.push(`<th>${t("lastScan")}</th>`);
+  head.push(`<th class="sortable" data-sort="last">${t("lastScan")}${arrow("last")}</th>`);
   $("#kwTable thead").innerHTML = `<tr>${head.join("")}</tr>`;
 
-  const q = $("#filter").value.trim().toLowerCase();
-  const rows = state.rows.filter((r) => !q || r.keyword.toLowerCase().includes(q));
+  document.querySelectorAll("#kwTable th.sortable").forEach((th) => (th.onclick = () => {
+    if (sort.key !== th.dataset.sort) Object.assign(sort, { key: th.dataset.sort, dir: 1 });
+    else if (sort.dir > 0) sort.dir = -1;
+    else Object.assign(sort, { key: "", dir: 1 });
+    renderTable();
+  }));
+  const failed = failedScans().ids.length;
+  $("#retryBtn").hidden = !failed;
+  $("#retryBtn").textContent = t("retryFailed", { n: failed });
+
+  const rows = visibleRows();
   const body = rows.map((r) => {
     const cells = Object.fromEntries(r.engines);
     const tds = [`<td class="cb"><input type="checkbox" data-id="${r.id}" ${state.selected.has(r.id) ? "checked" : ""}></td>`, `<td class="kw">${esc(r.keyword)}</td>`];
@@ -242,7 +309,9 @@ function renderTable() {
 
 function fmtDate(s) {
   // SQLite datetime('now') is UTC "YYYY-MM-DD HH:MM:SS".
-  const d = new Date(s.replace(" ", "T") + "Z");
+  // Google sends RFC 3339, which already carries its zone.
+  const iso = s.replace(" ", "T");
+  const d = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : iso + "Z");
   return d.toLocaleString(state.lang, { dateStyle: "short", timeStyle: "short" });
 }
 
@@ -373,6 +442,7 @@ function openProjectDialog(p) {
   document.querySelectorAll("#projectDlg .engines input").forEach((cb) => (cb.checked = p.engines.includes(cb.value)));
   $("#delProjBtn").hidden = isNew;
   $("#projectDlg")._project = p;
+  $("#projectDlg").returnValue = ""; // Esc keeps the old value, which could be "save"
   $("#projectDlg").showModal();
 }
 
@@ -413,10 +483,17 @@ async function saveProjectFromDialog() {
 }
 
 // ---------- scanning ----------
-async function startScan(keywordIds) {
+async function startScan(keywordIds, engines) {
   if (!state.current) return;
-  await call("start_scan", { projectId: state.current.id, keywordIds: keywordIds || null, engines: null });
+  if (!state.rows.length) return toast(t("noKeywords"));
+  // Before the call: a scan that ends at once must not leave the button on "stop".
   setScanning(true);
+  try {
+    await call("start_scan", { projectId: state.current.id, keywordIds: keywordIds || null, engines: engines || null });
+  } catch (e) {
+    setScanning(await invoke("scan_running"));
+    throw e;
+  }
 }
 function setScanning(on) {
   state.scanning = on;
@@ -484,6 +561,7 @@ function openSettings() {
   $("#sSmtpUser").value = s.smtp_user;
   $("#sSmtpPass").value = s.smtp_password;
   $("#sSmtpFrom").value = s.smtp_from;
+  $("#settingsDlg").returnValue = "";
   $("#settingsDlg").showModal();
 }
 function settingsFromDialog() {
@@ -543,6 +621,15 @@ async function init() {
   state.locations = await call("list_locations");
   applyI18n();
 
+  document.body.classList.toggle("mobile", IS_MOBILE);
+  if (IS_MOBILE) $('#sMethod option[value="browser"]').remove();
+  document.querySelectorAll(".dlg-cancel").forEach((b) => (b.onclick = () => b.closest("dialog").close("cancel")));
+  // Phone layout: the sidebar slides in from the menu button.
+  const nav = (open) => document.body.classList.toggle("nav-open", open);
+  $("#menuBtn").onclick = () => nav(!document.body.classList.contains("nav-open"));
+  $("#navShade").onclick = () => nav(false);
+  $("#sidebar").addEventListener("click", (e) => e.target.closest("button, #projectList li") && nav(false));
+
   $("#newProjectBtn").onclick = () => openProjectDialog(null);
   $("#emptyNewBtn").onclick = () => openProjectDialog(null);
   $("#editProjBtn").onclick = () => openProjectDialog(state.current);
@@ -570,6 +657,7 @@ async function init() {
 
   $("#addKwBtn").onclick = () => {
     $("#kwText").value = "";
+    $("#kwDlg").returnValue = "";
     $("#kwDlg").showModal();
   };
   $("#kwDlg").addEventListener("close", async () => {
@@ -593,6 +681,11 @@ async function init() {
     renderTable();
     if (state.city === "__compare") renderCompare();
   };
+  $("#quickFilter").onchange = renderTable;
+  $("#retryBtn").onclick = () => {
+    const f = failedScans();
+    if (f.ids.length) startScan(f.ids, f.engines);
+  };
   $("#showComp").onchange = renderTable;
   $("#detailClose").onclick = () => $("#detailDlg").close();
 
@@ -613,9 +706,32 @@ async function init() {
     const p = state.current;
     const path = await T.dialog.save({ defaultPath: `${p.domain}-siralama.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (!path) return;
-    await call("export_rankings", { projectId: p.id, path, city: state.city === "__compare" ? "" : state.city });
-    toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
+    await call("export_rankings", { projectId: p.id, path, city: state.city === "__compare" ? "" : state.city, format: ext });
+    savedToast(path);
   }
+  // CSV of the rows on screen (current filter and order).
+  async function exportCsv() {
+    const p = state.current;
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const head = [t("keyword"), ...p.engines.flatMap((e) => [ENGINE_NAMES[e], `${ENGINE_NAMES[e]} (${t("csvPrev")})`, `${ENGINE_NAMES[e]} URL`]), t("lastScan")];
+    const rows = visibleRows().map((r) => {
+      const cells = Object.fromEntries(r.engines);
+      return [
+        r.keyword,
+        ...p.engines.flatMap((e) => {
+          const c = cells[e];
+          if (!c.scan_id || c.status !== "ok") return ["", "", ""];
+          return [bestOf(c) ?? nfLabel(), c.had_previous ? c.previous_best ?? nfLabel() : "", c.matches.length ? c.matches[0].url : ""];
+        }),
+        lastScan(r),
+      ];
+    });
+    const path = await T.dialog.save({ defaultPath: `${p.domain}-siralama.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (!path) return;
+    await call("write_text_file", { path, content: "\ufeff" + [head, ...rows].map((r) => r.map(q).join(";")).join("\r\n") });
+    savedToast(path);
+  }
+  $("#exportCsvBtn").onclick = exportCsv;
   $("#exportXlsxBtn").onclick = () => exportRankings("xlsx");
   $("#exportPdfBtn").onclick = () => exportRankings("pdf");
   $("#settingsDlg").addEventListener("close", () => {
@@ -636,9 +752,10 @@ async function init() {
       $("#updateBox").hidden = false;
       $("#updateBtn").onclick = async () => {
         $("#updateBtn").disabled = true;
-        toast(t("updating"), 0);
+        toast(t(IS_MOBILE ? "updatingMobile" : "updating"), IS_MOBILE ? 8000 : 0);
         try {
           await invoke("install_update", { url: u.url });
+          if (IS_MOBILE) $("#updateBtn").disabled = false;
         } catch (e) {
           $("#updateBtn").disabled = false;
           toast(t("error") + ": " + e, 8000);

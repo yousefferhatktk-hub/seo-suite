@@ -41,7 +41,9 @@
 
   async function load() {
     if (!state.current) return;
-    const r = await call("last_audit", { projectId: state.current.id });
+    const id = state.current.id;
+    const r = await call("last_audit", { projectId: id });
+    if (!state.current || state.current.id !== id) return;
     render(r && r[0], r && r[1]);
   }
   window.onTabShown = (name) => name === "audit" && load();
@@ -64,8 +66,8 @@
     if (!path) return;
     const labels = {};
     for (const k of Object.keys(I18N.tr)) if (k.startsWith("iss_")) labels[k.slice(4)] = t(k);
-    await call("export_audit", { projectId: p.id, path, labels });
-    toast(t("exported", { p: path }), 6000, { label: "↗", run: () => T.opener.revealItemInDir(path) });
+    await call("export_audit", { projectId: p.id, path, labels, format: ext });
+    savedToast(path);
   }
   $("#auditExportXlsx").onclick = () => exportAudit("xlsx");
   $("#auditExportPdf").onclick = () => exportAudit("pdf");

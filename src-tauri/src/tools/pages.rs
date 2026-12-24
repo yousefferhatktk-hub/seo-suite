@@ -8,7 +8,7 @@ use serde::Serialize;
 use url::Url;
 
 use super::audit::PageInfo;
-use super::onpage::lower;
+use super::onpage::{fold, lower_lang};
 use crate::db::KeywordRow;
 
 /// Comparable page id: host without www + path without trailing slash (no query/fragment).
@@ -25,8 +25,8 @@ pub fn page_key(u: &str) -> String {
 }
 
 /// Suggested keyword from H1 or title: drops the brand part ("… | Brand", "Brand - …").
-pub fn suggest_keyword(title: &str, h1: Option<&str>, brand: &str) -> String {
-    let brand_l = lower(brand);
+pub fn suggest_keyword(title: &str, h1: Option<&str>, brand: &str, lang: &str) -> String {
+    let brand_l = fold(brand);
     let clean = |s: &str| -> String {
         let parts: Vec<String> = s
             .split(['|', '–', '—', '-', '»', ':', '·'])
@@ -36,19 +36,19 @@ pub fn suggest_keyword(title: &str, h1: Option<&str>, brand: &str) -> String {
         let best = parts
             .iter()
             .filter(|p| {
-                let l = lower(p);
+                let l = fold(p);
                 brand_l.is_empty() || !l.contains(&brand_l)
             })
             .max_by_key(|p| p.chars().count())
             .cloned()
             .unwrap_or_default();
-        lower(best.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace()))
+        lower_lang(best.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace()), lang)
     };
     let from_h1 = h1.map(clean).unwrap_or_default();
     let w = from_h1.split_whitespace().count();
     // Generic H1s ("Hoş geldiniz") share no word with the title; prefer the title then.
-    let title_l = lower(title);
-    let related = title.trim().is_empty() || from_h1.split_whitespace().any(|x| x.chars().count() >= 3 && title_l.contains(x));
+    let title_l = fold(title);
+    let related = title.trim().is_empty() || from_h1.split_whitespace().any(|x| x.chars().count() >= 3 && title_l.contains(&fold(x)));
     if related && (1..=7).contains(&w) && from_h1.chars().count() >= 3 {
         return from_h1;
     }
@@ -83,17 +83,17 @@ pub struct PageRow {
 
 /// Joins crawled pages with the latest rankings. Pages that rank but were not
 /// crawled (e.g. not linked internally) are included too, with `in_crawl = false`.
-pub fn build(pages: &[PageInfo], rows: &[KeywordRow], brand: &str) -> Vec<PageRow> {
-    let tracked: std::collections::HashSet<String> = rows.iter().map(|r| lower(r.keyword.trim())).collect();
+pub fn build(pages: &[PageInfo], rows: &[KeywordRow], brand: &str, lang: &str) -> Vec<PageRow> {
+    let tracked: std::collections::HashSet<String> = rows.iter().map(|r| fold(r.keyword.trim())).collect();
     let mut by: BTreeMap<String, PageRow> = BTreeMap::new();
     for p in pages.iter().filter(|p| p.status == 200 && !p.noindex && p.redirect_to.is_none()) {
-        let suggested = suggest_keyword(&p.title, p.h1.first().map(|s| s.as_str()), brand);
+        let suggested = suggest_keyword(&p.title, p.h1.first().map(|s| s.as_str()), brand, lang);
         by.entry(page_key(&p.url)).or_insert(PageRow {
             url: p.url.clone(),
             title: p.title.clone(),
             depth: p.depth,
             in_crawl: true,
-            suggested_tracked: tracked.contains(&suggested),
+            suggested_tracked: tracked.contains(&fold(&suggested)),
             suggested,
             ranks: vec![],
             best: None,
@@ -162,10 +162,11 @@ mod tests {
 
     #[test]
     fn suggestions() {
-        assert_eq!(suggest_keyword("İstanbul Oto Kiralama | Asdsad", None, "Asdsad"), "istanbul oto kiralama");
-        assert_eq!(suggest_keyword("Havalimanı Araç Kiralama - Asdsad", Some("Havalimanı Araç Kiralama"), "Asdsad"), "havalimanı araç kiralama");
-        assert_eq!(suggest_keyword("Ana Sayfa - Test Sitesi Araç Kiralama", Some("Hoş geldin"), "Asdsad"), "test sitesi araç kiralama");
-        assert_eq!(suggest_keyword("Ucuz Rent a Car Fiyatları - Asdsad", Some("Merhaba! Bugün size anlatacağımız çok uzun bir başlık var burada"), "asdsad"), "ucuz rent a car fiyatları");
+        assert_eq!(suggest_keyword("İstanbul Oto Kiralama | Asdsad", None, "Asdsad", "tr"), "istanbul oto kiralama");
+        assert_eq!(suggest_keyword("Havalimanı Araç Kiralama - Asdsad", Some("Havalimanı Araç Kiralama"), "Asdsad", "tr"), "havalimanı araç kiralama");
+        assert_eq!(suggest_keyword("Ana Sayfa - Test Sitesi Araç Kiralama", Some("Hoş geldin"), "Asdsad", "tr"), "test sitesi araç kiralama");
+        assert_eq!(suggest_keyword("Ucuz Rent a Car Fiyatları - Asdsad", Some("Merhaba! Bugün size anlatacağımız çok uzun bir başlık var burada"), "asdsad", "tr"), "ucuz rent a car fiyatları");
+        assert_eq!(suggest_keyword("Insurance Quotes | X", Some("Insurance Quotes"), "X", "en"), "insurance quotes");
     }
 
     #[test]
@@ -175,7 +176,7 @@ mod tests {
         let m = |pos, u: &str| ResultRow { position: pos, page: 1, url: u.into(), domain: "a.com".into(), title: String::new() };
         let cell = EngineCell { matches: vec![m(4, "https://www.a.com/oto"), m(9, "https://a.com/oto/"), m(15, "https://a.com/gizli")], ..Default::default() };
         let rows = vec![KeywordRow { id: 1, keyword: "oto kiralama".into(), engines: vec![("google".into(), cell)] }];
-        let out = build(&pages, &rows, "Brand");
+        let out = build(&pages, &rows, "Brand", "tr");
         assert_eq!(out.len(), 3);
         assert_eq!((out[0].url.as_str(), out[0].best, out[0].suggested_tracked), ("https://a.com/oto/", Some(4), true));
         assert!(!out[1].in_crawl && out[1].best == Some(15));

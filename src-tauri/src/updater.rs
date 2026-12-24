@@ -41,14 +41,18 @@ pub async fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
     if !is_newer(tag, current) {
         return Ok(None);
     }
-    let url = v["assets"]
+    let suffix = if cfg!(target_os = "android") { ".apk" } else { "-setup.exe" };
+    let Some(url) = v["assets"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|a| a["browser_download_url"].as_str())
-        .find(|u| u.to_lowercase().ends_with("-setup.exe"))
-        .ok_or("Sürümde setup dosyası yok")?
-        .to_string();
+        .find(|u| u.to_lowercase().ends_with(suffix))
+        .map(String::from)
+    else {
+        // This release has no build for this platform.
+        return Ok(None);
+    };
     Ok(Some(UpdateInfo {
         version: tag.trim_start_matches('v').to_string(),
         url,
@@ -56,8 +60,19 @@ pub async fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
     }))
 }
 
+/// Android: the browser downloads the APK and the system asks to install it.
+#[cfg(mobile)]
+pub async fn install(app: &AppHandle, url: &str) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
+        return Err("Geçersiz güncelleme adresi".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Downloads the setup to the temp folder, starts it and quits the app so
 /// the installer can replace the files.
+#[cfg(desktop)]
 pub async fn install(app: &AppHandle, url: &str) -> Result<(), String> {
     if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
         return Err("Geçersiz güncelleme adresi".into());

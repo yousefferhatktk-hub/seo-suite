@@ -782,7 +782,7 @@ impl Db {
                 .query_row(
                     "SELECT s.id FROM scans s JOIN keywords k ON k.id=s.keyword_id
                      WHERE k.project_id=?1 AND lower(k.keyword)=lower(?2) AND s.engine=?3 AND s.status='ok'
-                     ORDER BY s.id DESC LIMIT 1",
+                     ORDER BY (s.city = '') DESC, s.id DESC LIMIT 1",
                     params![project_id, keyword.trim(), engine],
                     |r| r.get(0),
                 )

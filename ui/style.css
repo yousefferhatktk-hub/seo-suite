@@ -332,3 +332,34 @@ tr.orphan td { opacity: .75; }
 table.cmp td.best { font-weight: 600; color: var(--ok); }
 .tbl-wrap { overflow-x: auto; }
 .spark { display: block; margin-top: 4px; }
+
+/* ---- v1.8: sortable table, phone layout ---- */
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
+#menuBtn, #navShade, .mobile-only { display: none; }
+body.mobile .desktop-only { display: none; }
+body.mobile .mobile-only { display: block; }
+@media (max-width: 760px) {
+  #menuBtn { display: inline-block; position: sticky; top: 0; z-index: 5; margin-bottom: 10px; font-size: 18px; }
+  #sidebar { position: fixed; inset: 0 auto 0 0; z-index: 9; width: 264px; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s;
+    padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  body.nav-open #sidebar { transform: none; visibility: visible; }
+  body.nav-open #navShade { display: block; position: fixed; inset: 0; z-index: 8; background: rgba(20, 20, 18, .45); }
+  #main { padding: calc(12px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); }
+  .proj-head { flex-direction: column; align-items: stretch; }
+  .kpis, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .hbar { grid-template-columns: 100px 1fr 44px; }
+  .intel-head { flex-direction: column; }
+  .toolbar input[type=search], .intel-pick input { width: 100%; }
+  .row { flex-wrap: wrap; }
+  .btn, .side-nav button, #projectList li { min-height: 40px; }
+  .iconbtn { width: 34px; height: 34px; }
+  .chk { min-height: 32px; }
+  /* 16px keeps the WebView from zooming in on focus */
+  input, select, textarea { font-size: 16px; }
+  dialog, dialog.wide { width: 100vw; max-width: 96vw; }
+  .chk-row { grid-template-columns: 14px minmax(0, 1fr); }
+  .chk-val { grid-column: 2; }
+  #toast { left: 12px; right: 12px; max-width: none; bottom: calc(12px + env(safe-area-inset-bottom)); }
+}

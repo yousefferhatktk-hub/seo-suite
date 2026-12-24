@@ -159,6 +159,6 @@
       prospects.map((p) => [p.domain, p.url, p.title, p.topic, (p.kinds || []).join(" "), p.contact_url, (p.emails || []).join(" "), p.status, p.note])
     );
     await call("write_text_file", { path, content: "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n") });
-    toast(t("exported", { p: path }), 6000);
+    savedToast(path);
   };
 })();

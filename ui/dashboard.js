@@ -53,7 +53,8 @@
     renderMovers(rows, eng);
     renderOpps(rows, eng);
     renderUptime(up);
-    await Plan.build().catch(() => []);
+    const tasks = await Plan.build().catch(() => []);
+    if (!tasks || !state.current || state.current.id !== p.id) return;
     renderTasks();
   }
 

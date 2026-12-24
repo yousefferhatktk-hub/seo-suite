@@ -5,7 +5,7 @@ use scraper::{Html, Selector};
 use serde::Serialize;
 use url::Url;
 
-use super::onpage::{lower, visible_text};
+use super::onpage::{fold, visible_text};
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Suggestion {
@@ -38,8 +38,8 @@ pub fn check(page_url: &str, html: &str, keyword: &str, target: &str) -> Option<
     let body = Selector::parse("body").unwrap();
     visible_text(doc.select(&body).next().unwrap_or(doc.root_element()), &mut text);
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let low = lower(&text);
-    let kw = lower(keyword.trim());
+    let low = fold(&text);
+    let kw = fold(keyword.trim());
     if kw.is_empty() {
         return None;
     }
@@ -47,7 +47,7 @@ pub fn check(page_url: &str, html: &str, keyword: &str, target: &str) -> Option<
     if mentions == 0 {
         return None;
     }
-    // Snippet by char index (lower() keeps char count for Turkish letters).
+    // Snippet by char index (fold() keeps char count for Turkish letters).
     let byte = low.find(&kw).unwrap_or(0);
     let ci = low[..byte].chars().count();
     let chars: Vec<char> = text.chars().collect();

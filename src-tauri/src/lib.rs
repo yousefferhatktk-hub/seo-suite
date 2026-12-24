@@ -12,7 +12,7 @@ mod settings;
 mod tools;
 mod updater;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use parking_lot::Mutex;
@@ -43,6 +43,9 @@ fn get_settings(state: State<AppState>) -> Settings {
 #[tauri::command]
 fn save_settings(state: State<AppState>, settings: Settings) -> CmdResult<()> {
     let mut s = settings;
+    if cfg!(mobile) {
+        s.method = "api".into();
+    }
     if s.indexnow_key.trim().is_empty() {
         s.indexnow_key = state.settings.lock().indexnow_key.clone();
     }
@@ -77,6 +80,9 @@ fn list_projects(state: State<AppState>) -> CmdResult<Vec<Project>> {
 fn save_project(state: State<AppState>, project: Project) -> CmdResult<Project> {
     if project.domain.trim().is_empty() {
         return Err("Site adresi boş olamaz".into());
+    }
+    if url::Url::parse(&format!("https://{}/", domain::normalize_domain(&project.domain))).is_err() {
+        return Err(format!("Geçersiz site adresi: {}", project.domain.trim()));
     }
     state.db.lock().save_project(project).map_err(err)
 }
@@ -465,9 +471,9 @@ async fn indexnow_info(state: State<'_, AppState>, project_id: i64) -> CmdResult
 }
 
 #[tauri::command]
-fn indexnow_save_keyfile(state: State<AppState>, path: String) -> CmdResult<()> {
+async fn indexnow_save_keyfile(app: AppHandle, state: State<'_, AppState>, path: String) -> CmdResult<()> {
     let key = ensure_indexnow_key(&state)?;
-    std::fs::write(path, key).map_err(err)
+    export_to(&app, &path, |p| std::fs::write(p, key).map_err(err))
 }
 
 #[derive(Serialize)]
@@ -645,7 +651,7 @@ async fn page_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i
     };
     let pc = p.for_city(city.as_deref().unwrap_or(""));
     let rows = state.db.lock().overview(&pc, subdomains).map_err(err)?;
-    Ok(tools::pages::build(&pages, &rows, &p.name))
+    Ok(tools::pages::build(&pages, &rows, &p.name, &p.language))
 }
 
 // ---------- technical tools ----------
@@ -710,6 +716,9 @@ fn uptime_stats(state: State<AppState>, project_id: i64) -> CmdResult<UptimeStat
 async fn uptime_check_now(state: State<'_, AppState>, project_id: i64) -> CmdResult<(bool, i64, i64)> {
     let d = state.db.lock().project(project_id).map_err(err)?.domain;
     let r = monitor::ping(&d).await;
+    if r.2 == 0 && !monitor::online().await {
+        return Err("İnternet bağlantısı yok".into());
+    }
     state.db.lock().save_uptime(project_id, chrono::Utc::now().timestamp(), r.0, r.1, r.2).map_err(err)?;
     Ok(r)
 }
@@ -835,15 +844,47 @@ async fn robots_test(state: State<'_, AppState>, project_id: i64, paths: Vec<Str
 
 // ---------- exports ----------
 
-#[tauri::command]
-fn write_text_file(path: String, content: String) -> CmdResult<()> {
-    std::fs::write(&path, content).map_err(err)
+/// Lets `write` create the file the user picked. Android hands out content://
+/// addresses that normal file APIs cannot open, so there the file is made in
+/// the cache folder and copied over.
+fn export_to(app: &AppHandle, path: &str, write: impl FnOnce(&Path) -> CmdResult<()>) -> CmdResult<()> {
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        write(Path::new(path))
+    }
+    #[cfg(mobile)]
+    {
+        use std::io::Write;
+        use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+        let dir = app.path().app_cache_dir().map_err(err)?;
+        std::fs::create_dir_all(&dir).map_err(err)?;
+        let tmp = dir.join("export.tmp");
+        write(&tmp)?;
+        let data = std::fs::read(&tmp).map_err(err)?;
+        let _ = std::fs::remove_file(&tmp);
+        let target: FilePath = path.parse().map_err(|_| "path".to_string())?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        app.fs().open(target, opts).and_then(|mut f| f.write_all(&data)).map_err(err)
+    }
 }
 
-
+/// "pdf" or "xlsx": given by the UI, since Android paths carry no extension.
+fn wants_pdf(format: &Option<String>, path: &str) -> bool {
+    match format {
+        Some(f) => f.eq_ignore_ascii_case("pdf"),
+        None => path.to_lowercase().ends_with(".pdf"),
+    }
+}
 
 #[tauri::command]
-fn export_rankings(state: State<AppState>, project_id: i64, path: String, city: Option<String>) -> CmdResult<()> {
+async fn write_text_file(app: AppHandle, path: String, content: String) -> CmdResult<()> {
+    export_to(&app, &path, |p| std::fs::write(p, content).map_err(err))
+}
+
+#[tauri::command]
+async fn export_rankings(app: AppHandle, state: State<'_, AppState>, project_id: i64, path: String, city: Option<String>, format: Option<String>) -> CmdResult<()> {
     let (subs, nf) = {
         let s = state.settings.lock();
         (s.include_subdomains, s.not_found_label())
@@ -852,26 +893,39 @@ fn export_rankings(state: State<AppState>, project_id: i64, path: String, city: 
     let p = db.project(project_id).map_err(err)?.for_city(city.as_deref().unwrap_or(""));
     let rows = db.overview(&p, subs).map_err(err)?;
     let trend = db.project_trend(&p, subs).map_err(err)?;
-    let path = PathBuf::from(path);
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        export::rankings_pdf(&path, &p, &rows, &trend, &nf).map_err(err)
-    } else {
-        export::rankings_xlsx(&path, &p, &rows, &trend, &nf).map_err(err)
-    }
+    drop(db);
+    let pdf = wants_pdf(&format, &path);
+    export_to(&app, &path, |out| {
+        if pdf {
+            export::rankings_pdf(out, &p, &rows, &trend, &nf).map_err(err)
+        } else {
+            export::rankings_xlsx(out, &p, &rows, &trend, &nf).map_err(err)
+        }
+    })
 }
 
 #[tauri::command]
-fn export_audit(state: State<AppState>, project_id: i64, path: String, labels: std::collections::HashMap<String, String>) -> CmdResult<()> {
+async fn export_audit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: i64,
+    path: String,
+    labels: std::collections::HashMap<String, String>,
+    format: Option<String>,
+) -> CmdResult<()> {
     let db = state.db.lock();
     let p = db.project(project_id).map_err(err)?;
     let (_, report) = db.last_audit(project_id).map_err(err)?.ok_or("Önce site denetimi çalıştır")?;
-    let path = PathBuf::from(path);
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        let label = |c: &str| labels.get(c).cloned().unwrap_or_else(|| c.to_string());
-        export::audit_pdf(&path, &p.domain, &report, &label).map_err(err)
-    } else {
-        export::audit_xlsx(&path, &report).map_err(err)
-    }
+    drop(db);
+    let pdf = wants_pdf(&format, &path);
+    export_to(&app, &path, |out| {
+        if pdf {
+            let label = |c: &str| labels.get(c).cloned().unwrap_or_else(|| c.to_string());
+            export::audit_pdf(out, &p.domain, &report, &label).map_err(err)
+        } else {
+            export::audit_xlsx(out, &report).map_err(err)
+        }
+    })
 }
 
 // ---------- notifications / schedule ----------
@@ -902,6 +956,7 @@ fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+#[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -910,6 +965,7 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -940,9 +996,14 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
+            // Only desktops have a tray to hide in.
+            if cfg!(mobile) {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     let to_tray = window.app_handle().state::<AppState>().settings.lock().minimize_to_tray;
@@ -960,14 +1021,28 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let db = Db::open(&dir.join("seo-suite.db"))?;
             let settings_path = dir.join("settings.json");
-            let settings = Settings::load(&settings_path);
+            let mut settings = Settings::load(&settings_path);
+            if cfg!(mobile) {
+                // The free mode needs a second browser window, which phones do not have.
+                settings.method = "api".into();
+            }
             app.manage(AppState {
                 db: Mutex::new(db),
                 settings: Mutex::new(settings),
                 settings_path,
                 scan: Default::default(),
             });
+            #[cfg(desktop)]
             setup_tray(app)?;
+            // Android 13+ shows no notifications until the user allows them.
+            #[cfg(mobile)]
+            {
+                use tauri_plugin_notification::NotificationExt;
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let _ = handle.notification().request_permission();
+                });
+            }
             scheduler::spawn(app.handle().clone());
             monitor::spawn(app.handle().clone());
             Ok(())
